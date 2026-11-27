@@ -1,1976 +1,311 @@
-A imagem a seguir apresenta o diagrama de classes da API para a ata, a votação e o relatório individual (RF37 a RF47), as partes do servidor criadas no Incremento 3.
+Esta página reúne os diagramas de classes e o dicionário de classes do sistema. Cada classe do dicionário tem uma página própria, com os atributos, os métodos, as entradas e os retornos.
 
-![Diagrama de classes da API: ata, votação e relatório individual](imagens/Diagrama_Classes_API_AtaVotacao.png)
+# Diagramas de classes
 
-As entidades e as suas associações aparecem no diagrama de entidades do sistema, que inclui as quatro entidades novas do Incremento 3 (`MeetingMinutes`, `MinutesResponse`, `MeetingPoll` e `PollVote`).
+**API (backend).** A Figura 14 mostra as entidades que representam as tabelas do banco, com os seus atributos e associações. Os atributos são privados e acessados por métodos get e set. Para separar as ligações e permitir a leitura das multiplicidades, os quadros compactos `User` marcados como `referência` repetem visualmente a mesma classe, cuja definição completa e ficha aparecem uma única vez. Esses quadros não acrescentam entidades ou tabelas ao sistema. As Figuras 15 a 20 mostram, para cada área do sistema, as classes das camadas controller (recebem as requisições), service (regras de negócio) e repository (acesso ao banco), com os nomes e tipos dos parâmetros, os tipos de retorno e as dependências entre elas. Cada classe aparece completa, com os métodos públicos e os protegidos relevantes, só na figura da área a que pertence. Nas outras figuras (os repositórios de outra área, `EmailService`, `MeetingAccess` e `CommitteeService`), o quadro mostra só os métodos que as classes daquela área chamam. Os métodos herdados do JpaRepository usados pela área aparecem abaixo do separador "herdados de JpaRepository". As fichas contêm as declarações completas. As camadas são identificadas por estereótipos, sem quadros de pacotes no diagrama. Acessores repetitivos das entidades não são desenhados, mas constam nas fichas. Os objetos de entrada e saída (`dto`) e as classes de segurança constam no dicionário de classes.
+
+**Figura 14 – Diagrama de classes da API: entidades**
 
 ![Diagrama de classes da API: entidades](imagens/Diagrama_Classes_Entidades.png)
 
-No aplicativo, o diagrama mostra as telas e as unidades específicas que elas importam. As unidades do Incremento 3 são usadas pela tela de reuniões (`MinutesSection` e `MeetingPolls`) e pela tela de Ajustes (`AttendanceReport` e `HelpCenter`).
-
-![Diagrama de classes do aplicativo](imagens/Diagrama_Classes_App.png)
-
-Os métodos get e set das entidades e os construtores sem regra não são listados nesta página.
-
-# Pacotes
-
-## controller
-Recebe as requisições HTTP. É implementado com o Spring Web (Spring MVC), por meio de classes anotadas com `@RestController`. Parte do sistema: API (backend).
-
-## service
-Aplica as regras de negócio e as verificações de permissão. Parte do sistema: API (backend).
-
-## repository
-Acessa o banco de dados com Spring Data JPA e Hibernate. Parte do sistema: API (backend).
-
-## model
-Entidades JPA que representam as tabelas. Parte do sistema: API (backend).
-
-## dto
-Objetos de entrada e saída da API, validados com Bean Validation. Parte do sistema: API (backend).
-
-## screens
-Telas, uma por área do sistema. Parte do sistema: Aplicativo (SpotMeetApp).
-
-## components
-Formulários, avisos, painéis e folhas reutilizados pelas telas. Parte do sistema: Aplicativo (SpotMeetApp).
-
-## utils
-Utilitários: validações, textos e leitura das respostas da API. Parte do sistema: Aplicativo (SpotMeetApp).
-
-# Classes
-
-## MeetingMinutesController
-Rotas de consultar a ata, salvar o rascunho, enviar ou reenviar, responder e encerrar a aprovação.
-
-Camada: API (controller). Arquivo: `controller/MeetingMinutesController.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`minutesService`|`MeetingMinutesService`|Dependência `MeetingMinutesService`: Regras da ata: só o presidente escreve, depois do fim da reunião; envio com o texto completo e alguém presente; uma resposta por rodada; resultado pela maioria de quem respondeu; reenvio que apaga as respostas; e-mails e auditoria|
-
-### Métodos
-
-#### getEmail
-Obtém o e-mail da identidade autenticada para identificar o executor nas regras do serviço. Visibilidade: privado.
-
-##### Entrada
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `String`: E-mail extraído de Authentication. Sem autenticação ou nome, lança SecurityException; não devolve uma resposta HTTP diretamente.
-
-#### getMinutes
-Recebe GET no caminho `/api/meetings/{meetingId}/minutes` do controller e encaminha a operação a `minutesService.get`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<MinutesResponseDTO>`: HTTP 200 com MinutesResponseDTO contendo a representação visível da ata, inclusive quando ainda não existe, respeitando a visibilidade do solicitante.
-
-#### saveDraft
-Recebe PUT no caminho `/api/meetings/{meetingId}/minutes` do controller e encaminha a operação a `minutesService.saveDraft`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `dto: MinutesRequestDTO`, Texto da ata (assuntos, decisões e observações), com os limites de tamanho
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<MinutesResponseDTO>`: HTTP 200 com MinutesResponseDTO contendo o rascunho salvo, respeitando a visibilidade do solicitante.
-
-#### submit
-Recebe POST no caminho `/api/meetings/{meetingId}/minutes/submit` do controller e encaminha a operação a `minutesService.submit`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `dto: MinutesRequestDTO`, Texto da ata (assuntos, decisões e observações), com os limites de tamanho
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<MinutesResponseDTO>`: HTTP 200 com MinutesResponseDTO contendo a ata enviada ou reenviada para aprovação, respeitando a visibilidade do solicitante.
-
-#### answer
-Recebe POST no caminho `/api/meetings/{meetingId}/minutes/answer` do controller e encaminha a operação a `minutesService.answer`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `dto: MinutesAnswerDTO`, Resposta à ata: aprova ou reprova, com motivo de até 300 caracteres
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<MinutesResponseDTO>`: HTTP 200 com MinutesResponseDTO contendo a ata após a resposta registrada, respeitando a visibilidade do solicitante.
-
-#### close
-Recebe POST no caminho `/api/meetings/{meetingId}/minutes/close` do controller e encaminha a operação a `minutesService.close`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<MinutesResponseDTO>`: HTTP 200 com MinutesResponseDTO contendo a ata com aprovação encerrada, respeitando a visibilidade do solicitante.
-
-## MeetingPollController
-Rotas de consultar, abrir, votar e encerrar as votações da reunião; todas respondem com a lista das votações.
-
-Camada: API (controller). Arquivo: `controller/MeetingPollController.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`pollService`|`MeetingPollService`|Dependência `MeetingPollService`: Regras da votação: abertura só pelo presidente com a reunião em andamento, um voto sem troca por pessoa com entrada registrada, encerramento pelo presidente e montagem da lista conforme o perfil|
-
-### Métodos
-
-#### getEmail
-Obtém o e-mail da identidade autenticada para identificar o executor nas regras do serviço. Visibilidade: privado.
-
-##### Entrada
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `String`: E-mail extraído de Authentication. Sem autenticação ou nome, lança SecurityException; não devolve uma resposta HTTP diretamente.
-
-#### listPolls
-Recebe GET no caminho `/api/meetings/{meetingId}/polls` do controller e encaminha a operação a `pollService.list`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<List<PollResponseDTO>>`: HTTP 200 com lista de PollResponseDTO da reunião, com contagem e votos conforme a visibilidade do solicitante.
-
-#### openPoll
-Recebe POST no caminho `/api/meetings/{meetingId}/polls` do controller e encaminha a operação a `pollService.open`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `dto: PollRequestDTO`, Pergunta (até 150 caracteres) e descrição opcional (até 500) de uma nova votação, com as validações
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<List<PollResponseDTO>>`: HTTP 201 com a lista atualizada de PollResponseDTO da reunião, incluindo a votação aberta; o corpo não é apenas a nova votação.
-
-#### vote
-Recebe POST no caminho `/api/meetings/{meetingId}/polls/{pollId}/vote` do controller e encaminha a operação a `pollService.vote`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `pollId: Long`, identificador da votação
-- `dto: PollVoteDTO`, Escolha do voto e justificativa opcional (até 280 caracteres), com as validações
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<List<PollResponseDTO>>`: HTTP 200 com a lista atualizada de PollResponseDTO da reunião após o voto.
-
-#### closePoll
-Recebe POST no caminho `/api/meetings/{meetingId}/polls/{pollId}/close` do controller e encaminha a operação a `pollService.close`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `pollId: Long`, identificador da votação
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<List<PollResponseDTO>>`: HTTP 200 com a lista atualizada de PollResponseDTO da reunião após o encerramento.
-
-## AttendanceReportController
-Rota GET /api/users/me/report, com o usuário tirado do token.
-
-Camada: API (controller). Arquivo: `controller/AttendanceReportController.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`reportService`|`AttendanceReportService`|Dependência `AttendanceReportService`: Regras do relatório: só reuniões com entrada registrada, período pelo dia de início (datas incluídas), filtro de comissão, tempo de saída menos entrada e recusa da data final antes da inicial|
-
-### Métodos
-
-#### getEmail
-Obtém o e-mail da identidade autenticada para identificar o executor nas regras do serviço. Visibilidade: privado.
-
-##### Entrada
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `String`: E-mail extraído de Authentication. Sem autenticação ou nome, lança SecurityException; não devolve uma resposta HTTP diretamente.
-
-#### getReport
-Recebe GET no caminho `/api/users/me/report` do controller e encaminha a operação a `reportService.report`, devolvendo a resposta HTTP ao aplicativo. Visibilidade: público.
-
-##### Entrada
-- `from: LocalDate`, início do intervalo consultado
-- `to: LocalDate`, fim do intervalo consultado
-- `committeeId: Long`, identificador da comissão
-- `auth: Authentication`, Identidade, credenciais e permissões da conta autenticada
-
-##### Retorno
-- `ResponseEntity<AttendanceReportDTO>`: HTTP 200 com AttendanceReportDTO: filtros recebidos, totais, aviso de saída ausente, linhas de participação e opções de comissão.
-
-## MeetingMinutesService
-Regras da ata: só o presidente escreve, depois do fim da reunião; envio com o texto completo e alguém presente; uma resposta por rodada; resultado pela maioria de quem respondeu; reenvio que apaga as respostas; e-mails e auditoria.
-
-Camada: API (service). Arquivo: `service/MeetingMinutesService.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`minutesRepo`|`MeetingMinutesRepository`|Dependência `MeetingMinutesRepository`: Acesso à tabela meeting_minutes, inclusive o bloqueio de escrita da ata (findForUpdate) e a leitura das atas de várias reuniões|
-|`responseRepo`|`MinutesResponseRepository`|Dependência `MinutesResponseRepository`: Acesso à tabela minutes_responses: respostas da rodada, respostas do usuário, conferência de resposta repetida e exclusão das respostas no reenvio|
-|`participantRepo`|`MeetingParticipantRepository`|Dependência `MeetingParticipantRepository`: Acesso à tabela meeting_participants, inclusive o bloqueio de escrita do participante e a contagem de convites sem resposta|
-|`emailService`|`EmailService`|Dependência `EmailService`: Prepara os e-mails da conta, da organização, da comissão e das reuniões e agenda a entrega após o commit da transação.|
-|`access`|`MeetingAccess`|Serviço compartilhado de acesso, autorização e representação de reuniões.|
-
-### Métodos
-
-#### requireEnded
-Recusa a operação se a reunião ainda não terminou ou foi cancelada. Visibilidade: privado.
-
-##### Entrada
-- `meeting: Meeting`, reunião
-- `now: LocalDateTime`, instante de referência usado no cálculo
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### applyText
-Remove espaços das pontas e aplica assuntos, decisões e observações à ata, convertendo textos vazios em null. Visibilidade: privado.
-
-##### Entrada
-- `minutes: MeetingMinutes`, ata da reunião
-- `dto: MinutesRequestDTO`, Texto da ata (assuntos, decisões e observações), com os limites de tamanho
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### view
-Monta a ata visível ao solicitante com participantes, respostas e permissão de responder. Visibilidade: privado.
-
-##### Entrada
-- `meeting: Meeting`, reunião
-- `viewer: User`, usuário que consulta os dados
-
-##### Retorno
-- `MinutesResponseDTO`: Representação da ata e das presenças para o observador; sem ata cadastrada, devolve o DTO com meetingId e listas de presença, não null. Rascunho e respostas individuais seguem a visibilidade do DTO.
-
-#### presentPeople
-Obtém as contas dos convidados com entrada registrada na reunião. Visibilidade: privado.
-
-##### Entrada
-- `meeting: Meeting`, reunião
-
-##### Retorno
-- `List<User>`: Lista de usuários que registraram entrada na reunião, ordenada pelo nome no resultado da consulta; pode ser vazia.
-
-#### get
-Confere o acesso à reunião e devolve a ata conforme a visibilidade do solicitante. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `email: String`, endereço de e-mail da conta
-
-##### Retorno
-- `MinutesResponseDTO`: Representação da ata para o usuário autorizado, incluindo a ausência de ata como DTO com dados de presença.
-
-#### saveDraft
-Permite ao presidente salvar uma ata ainda em rascunho após o término da reunião; rejeita os três textos vazios. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `email: String`, endereço de e-mail da conta
-- `dto: MinutesRequestDTO`, Texto da ata (assuntos, decisões e observações), com os limites de tamanho
-
-##### Retorno
-- `MinutesResponseDTO`: Representação do rascunho salvo, vista pelo presidente.
-
-#### submit
-Envia ou reenvia a ata para aprovação após validar os textos e os presentes; limpa respostas anteriores, registra auditoria e avisa por e-mail. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `email: String`, endereço de e-mail da conta
-- `dto: MinutesRequestDTO`, Texto da ata (assuntos, decisões e observações), com os limites de tamanho
-
-##### Retorno
-- `MinutesResponseDTO`: Representação da ata enviada ou reenviada em IN_APPROVAL, com a nova rodada de respostas.
-
-#### answer
-Registra uma única aprovação ou reprovação de um presente, exigindo motivo na reprovação e ata ainda em aprovação. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `email: String`, endereço de e-mail da conta
-- `dto: MinutesAnswerDTO`, Resposta à ata: aprova ou reprova, com motivo de até 300 caracteres
-
-##### Retorno
-- `MinutesResponseDTO`: Representação da ata para o participante após salvar sua aprovação ou reprovação.
-
-#### close
-Encerra a aprovação pelo presidente; aprova quando as aprovações superam as reprovações recebidas, sem contar respostas pendentes, e envia o resultado por e-mail. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `email: String`, endereço de e-mail da conta
-
-##### Retorno
-- `MinutesResponseDTO`: Representação da ata após encerrar a rodada, com situação APPROVED ou REJECTED e data de encerramento.
-
-#### resultText
-Monta o resumo das quantidades de aprovações, reprovações e respostas pendentes. Visibilidade: pacote, estático.
-
-##### Entrada
-- `approvals: long`, quantidade de aprovações da ata
-- `rejections: long`, quantidade de reprovações da ata
-- `pending: long`, quantidade de participantes aptos que ainda não responderam à ata
-
-##### Retorno
-- `String`: Frase em português com as quantidades de aprovações, reprovações e pessoas sem resposta, com singular/plural ajustado.
-
-## MeetingPollService
-Regras da votação: abertura só pelo presidente com a reunião em andamento, um voto sem troca por pessoa com entrada registrada, encerramento pelo presidente e montagem da lista conforme o perfil.
-
-Camada: API (service). Arquivo: `service/MeetingPollService.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`pollRepo`|`MeetingPollRepository`|Dependência `MeetingPollRepository`: Acesso à tabela meeting_polls, inclusive o bloqueio de escrita da votação que serializa os votos e o encerramento|
-|`voteRepo`|`PollVoteRepository`|Dependência `PollVoteRepository`: Acesso à tabela poll_votes: votos das votações da reunião e conferência do voto já registrado|
-|`participantRepo`|`MeetingParticipantRepository`|Dependência `MeetingParticipantRepository`: Acesso à tabela meeting_participants, inclusive o bloqueio de escrita do participante e a contagem de convites sem resposta|
-|`access`|`MeetingAccess`|Serviço compartilhado de acesso, autorização e representação de reuniões.|
-
-### Métodos
-
-#### view
-Monta as votações com visibilidade da contagem, resultado nominal e permissão de voto adequada ao solicitante. Visibilidade: privado.
-
-##### Entrada
-- `meeting: Meeting`, reunião
-- `viewer: User`, usuário que consulta os dados
-- `now: LocalDateTime`, instante de referência usado no cálculo
-
-##### Retorno
-- `List<PollResponseDTO>`: Lista das votações da reunião por abertura crescente, com voto do observador, elegibilidade e resultados conforme sua permissão; vazia se não houver votações.
-
-#### list
-Confere o acesso à reunião e lista suas votações na ordem de abertura. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `email: String`, endereço de e-mail da conta
-
-##### Retorno
-- `List<PollResponseDTO>`: Lista das votações da reunião adaptadas ao usuário autorizado, incluindo situação de encerramento calculada no momento da consulta.
-
-#### open
-Abre uma votação pelo presidente durante a reunião, validando pergunta e horários, e registra auditoria. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `email: String`, endereço de e-mail da conta
-- `dto: PollRequestDTO`, Pergunta (até 150 caracteres) e descrição opcional (até 500) de uma nova votação, com as validações
-
-##### Retorno
-- `List<PollResponseDTO>`: Lista atualizada de todas as votações da reunião, incluindo a votação recém-criada.
-
-#### vote
-Registra um único voto de um participante com entrada registrada enquanto a votação está aberta; conserva a justificativa opcional somente na abstenção. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `pollId: Long`, identificador da votação
-- `email: String`, endereço de e-mail da conta
-- `dto: PollVoteDTO`, Escolha do voto e justificativa opcional (até 280 caracteres), com as validações
-
-##### Retorno
-- `List<PollResponseDTO>`: Lista atualizada de todas as votações da reunião, com o voto recém-registrado do usuário.
-
-#### close
-Encerra a votação pelo presidente e registra quem a encerrou e o resultado. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `pollId: Long`, identificador da votação
-- `email: String`, endereço de e-mail da conta
-
-##### Retorno
-- `List<PollResponseDTO>`: Lista atualizada de todas as votações da reunião, incluindo o resultado da votação encerrada pelo presidente.
-
-## AttendanceReportService
-Regras do relatório: só reuniões com entrada registrada, período pelo dia de início (datas incluídas), filtro de comissão, tempo de saída menos entrada e recusa da data final antes da inicial.
-
-Camada: API (service). Arquivo: `service/AttendanceReportService.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`participantRepo`|`MeetingParticipantRepository`|Dependência `MeetingParticipantRepository`: Acesso à tabela meeting_participants, inclusive o bloqueio de escrita do participante e a contagem de convites sem resposta|
-|`access`|`MeetingAccess`|Serviço compartilhado de acesso, autorização e representação de reuniões.|
-
-### Métodos
-
-#### report
-Seleciona participações do usuário com entrada registrada, aplica período e comissão e calcula durações e totais. Visibilidade: público.
-
-##### Entrada
-- `email: String`, endereço de e-mail da conta
-- `from: LocalDate`, início do intervalo consultado
-- `to: LocalDate`, fim do intervalo consultado
-- `committeeId: Long`, identificador da comissão
-
-##### Retorno
-- `AttendanceReportDTO`: Relatório do próprio usuário com linhas de reuniões em que registrou entrada, filtros de período/comissão, totais e opções de comissão. Minutos e saída ficam null na linha sem saída registrada; as linhas podem estar vazias.
-
-## MeetingMinutesRepository
-Acesso à tabela meeting_minutes, inclusive o bloqueio de escrita da ata (findForUpdate) e a leitura das atas de várias reuniões.
-
-Camada: API (repository). Arquivo: `repository/MeetingMinutesRepository.java`.
-
-### Métodos
-
-#### findByMeetingId
-Consulta registros de `MeetingMinutes`, filtrando por identificador da reunião. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-
-##### Retorno
-- `Optional<MeetingMinutes>`: Optional contendo a ata da reunião recebida; vazio quando não há correspondência.
-
-#### findByMeetingIdIn
-Consulta registros de `MeetingMinutes`, filtrando por identificador da reunião. Visibilidade: público.
-
-##### Entrada
-- `meetingIds: Collection<Long>`, identificadores das reuniões consultadas
-
-##### Retorno
-- `List<MeetingMinutes>`: Lista de atas das reuniões cujos ids foram recebidos; vazia quando não há correspondências.
-
-#### findForUpdate
-Consulta o registro pelos identificadores informados e mantém bloqueio de escrita durante a transação. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-
-##### Retorno
-- `Optional<MeetingMinutes>`: Optional contendo a ata da reunião, bloqueada para escrita; vazio quando não há correspondência.
-
-## MinutesResponseRepository
-Acesso à tabela minutes_responses: respostas da rodada, respostas do usuário, conferência de resposta repetida e exclusão das respostas no reenvio.
-
-Camada: API (repository). Arquivo: `repository/MinutesResponseRepository.java`.
-
-### Métodos
-
-#### findByMinutesIdOrderByRespondedAtAsc
-Consulta registros de `MinutesResponse`, filtrando por identificador da ata; ordena por instante em que a resposta foi registrada em ordem crescente. Visibilidade: público.
-
-##### Entrada
-- `minutesId: Long`, identificador da ata
-
-##### Retorno
-- `List<MinutesResponse>`: Lista de respostas à ata, por instante de resposta crescente; vazia quando não há correspondências.
-
-#### findByMinutesIdInAndUserId
-Consulta registros de `MinutesResponse`, filtrando por identificador da ata, identificador da conta de usuário. Visibilidade: público.
-
-##### Entrada
-- `minutesIds: Collection<Long>`, identificadores das atas
-- `userId: Long`, identificador da conta de usuário
-
-##### Retorno
-- `List<MinutesResponse>`: Lista de respostas da pessoa às atas recebidas; vazia quando não há correspondências.
-
-#### existsByMinutesIdAndUserId
-Verifica a existência de registros de `MinutesResponse`, filtrando por identificador da ata, identificador da conta de usuário. Visibilidade: público.
-
-##### Entrada
-- `minutesId: Long`, identificador da ata
-- `userId: Long`, identificador da conta de usuário
-
-##### Retorno
-- `boolean`: True quando existe resposta da pessoa à ata recebida; false caso contrário.
-
-#### deleteByMinutesId
-Remove registros de `MinutesResponse`, filtrando por identificador da ata. Visibilidade: público.
-
-##### Entrada
-- `minutesId: Long`, identificador da ata
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-## MeetingPollRepository
-Acesso à tabela meeting_polls, inclusive o bloqueio de escrita da votação que serializa os votos e o encerramento.
-
-Camada: API (repository). Arquivo: `repository/MeetingPollRepository.java`.
-
-### Métodos
-
-#### findByMeetingIdOrderByOpenedAtAsc
-Consulta registros de `MeetingPoll`, filtrando por identificador da reunião; ordena por instante de abertura da votação em ordem crescente. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-
-##### Retorno
-- `List<MeetingPoll>`: Lista de votações da reunião por abertura crescente; vazia quando não há correspondências.
-
-#### findForUpdate
-Consulta o registro pelos identificadores informados e mantém bloqueio de escrita durante a transação. Visibilidade: público.
-
-##### Entrada
-- `meetingId: Long`, identificador da reunião
-- `pollId: Long`, identificador da votação
-
-##### Retorno
-- `Optional<MeetingPoll>`: Optional contendo a votação cujos ids de votação e reunião correspondem aos parâmetros, bloqueada para escrita; vazio quando não há correspondência.
-
-## PollVoteRepository
-Acesso à tabela poll_votes: votos das votações da reunião e conferência do voto já registrado.
-
-Camada: API (repository). Arquivo: `repository/PollVoteRepository.java`.
-
-### Métodos
-
-#### findByPollIdInOrderByVotedAtAsc
-Consulta registros de `PollVote`, filtrando por identificador da votação; ordena por instante do voto em ordem crescente. Visibilidade: público.
-
-##### Entrada
-- `pollIds: Collection<Long>`, identificadores das votações
-
-##### Retorno
-- `List<PollVote>`: Lista de votos das votações recebidas, por instante de voto crescente; vazia quando não há correspondências.
-
-#### existsByPollIdAndUserId
-Verifica a existência de registros de `PollVote`, filtrando por identificador da votação, identificador da conta de usuário. Visibilidade: público.
-
-##### Entrada
-- `pollId: Long`, identificador da votação
-- `userId: Long`, identificador da conta de usuário
-
-##### Retorno
-- `boolean`: True quando existe voto da pessoa na votação recebida; false caso contrário.
-
-## MeetingMinutes
-Ata de uma reunião (uma por reunião), com assuntos, decisões, observações, situação (MinutesStatus: DRAFT, IN_APPROVAL, APPROVED ou REJECTED), autor e datas de alteração, envio e encerramento.
-
-Camada: API (model). Arquivo: `model/MeetingMinutes.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`id`|`Long`|Identificador único, gerado automaticamente.|
-|`meeting`|`Meeting`|Reunião da ata; cada reunião tem no máximo uma ata.|
-|`topics`|`String`|Assuntos tratados, de até 4000 caracteres; obrigatório para enviar, opcional no rascunho.|
-|`decisions`|`String`|Decisões tomadas, de até 4000 caracteres; obrigatório para enviar, opcional no rascunho.|
-|`notes`|`String`|Observações opcionais, de até 2000 caracteres.|
-|`status`|`MinutesStatus`|Situação da ata: DRAFT, IN_APPROVAL, APPROVED ou REJECTED.|
-|`writtenBy`|`User`|Presidente que escreveu ou enviou a ata por último; não responde à própria ata.|
-|`updatedAt`|`LocalDateTime`|Data e hora da última gravação do texto (rascunho ou envio).|
-|`submittedAt`|`LocalDateTime`|Data e hora do último envio para aprovação; nulo enquanto a ata é só rascunho.|
-|`closedAt`|`LocalDateTime`|Data e hora em que o presidente encerrou a aprovação; nulo enquanto a ata está em rascunho ou em aprovação.|
-
-### Tipo interno `MeetingMinutes.MinutesStatus`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`DRAFT`|`MinutesStatus`|Ata em rascunho, editável pelo presidente.|
-|`IN_APPROVAL`|`MinutesStatus`|Ata enviada para decisão dos participantes aptos.|
-|`APPROVED`|`MinutesStatus`|Ata encerrada com mais aprovações que reprovações recebidas.|
-|`REJECTED`|`MinutesStatus`|Ata encerrada sem superar o número de reprovações recebidas.|
-
-## MinutesResponse
-Resposta de uma pessoa presente à ata na rodada atual: aprovação, ou reprovação com motivo, e a data.
-
-Camada: API (model). Arquivo: `model/MinutesResponse.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`id`|`Long`|Identificador único, gerado automaticamente.|
-|`minutes`|`MeetingMinutes`|Ata respondida.|
-|`user`|`User`|Pessoa presente que respondeu.|
-|`approved`|`boolean`|Decisão do participante: true aprova a ata e false reprova.|
-|`reason`|`String`|Motivo da reprovação, de até 300 caracteres; obrigatório ao reprovar e nulo ao aprovar.|
-|`respondedAt`|`LocalDateTime`|Data e hora da resposta.|
-
-### Métodos
-
-#### isApproved
-Retorna o indicador `approved`: decisão do participante: true aprova a ata e false reprova. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: Decisão do participante: true aprova a ata e false reprova.
-
-## MeetingPoll
-Votação aberta pelo presidente numa reunião, com pergunta, descrição e encerramento; fecha pelo presidente ou no fim da reunião, sem tarefa agendada (closingTime e isClosedAt).
-
-Camada: API (model). Arquivo: `model/MeetingPoll.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`id`|`Long`|Identificador único, gerado automaticamente.|
-|`meeting`|`Meeting`|Reunião em que a votação foi aberta.|
-|`question`|`String`|Pergunta da votação, de até 150 caracteres.|
-|`description`|`String`|Descrição opcional, de até 500 caracteres.|
-|`openedBy`|`User`|Presidente que abriu a votação.|
-|`openedAt`|`LocalDateTime`|Data e hora da abertura, com a reunião em andamento.|
-|`closedAt`|`LocalDateTime`|Data e hora em que o presidente encerrou a votação; nulo quando ela está aberta ou fechou sozinha no término da reunião.|
-|`closedBy`|`User`|Presidente que encerrou a votação; nulo quando ela está aberta ou fechou sozinha no término da reunião.|
-
-### Métodos
-
-#### closingTime
-Obtém o encerramento efetivo da votação, incluindo o término da reunião. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `LocalDateTime`: Horário do encerramento manual; na ausência, o cancelamento anterior ao fim da reunião ou o horário final da reunião.
-
-#### isClosedAt
-Confere se a votação está encerrada no instante informado. Visibilidade: público.
-
-##### Entrada
-- `now: LocalDateTime`, instante de referência usado no cálculo
-
-##### Retorno
-- `boolean`: True se houve encerramento manual ou se a reunião está ENDED/CANCELED no instante recebido; false caso contrário.
-
-## PollVote
-Voto nominal (Sim, Não ou Abstenção) de uma pessoa presente, com a justificativa opcional da abstenção; um por pessoa e votação.
-
-Camada: API (model). Arquivo: `model/PollVote.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`id`|`Long`|Identificador único, gerado automaticamente.|
-|`poll`|`MeetingPoll`|Votação do voto.|
-|`user`|`User`|Pessoa presente que votou.|
-|`choice`|`VoteChoice`|Voto registrado: YES, NO ou ABSTAIN.|
-|`justification`|`String`|Justificativa opcional, de até 280 caracteres; só é gravada na abstenção.|
-|`votedAt`|`LocalDateTime`|Data e hora do voto.|
-
-### Tipo interno `PollVote.VoteChoice`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`YES`|`VoteChoice`|Voto favorável à pergunta.|
-|`NO`|`VoteChoice`|Voto contrário à pergunta.|
-|`ABSTAIN`|`VoteChoice`|Abstenção, com justificativa opcional.|
-
-## MinutesRequestDTO
-Texto da ata (assuntos, decisões e observações), com os limites de tamanho.
-
-Camada: API (dto). Arquivo: `dto/MinutesRequestDTO.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`topics`|`String`|Assuntos tratados na ata.|
-|`decisions`|`String`|Decisões registradas na ata.|
-|`notes`|`String`|Observações adicionais da ata.|
-
-## MinutesAnswerDTO
-Resposta à ata: aprova ou reprova, com motivo de até 300 caracteres.
-
-Camada: API (dto). Arquivo: `dto/MinutesAnswerDTO.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`approved`|`Boolean`|Decisão informada sobre a ata: true aprova e false reprova.|
-|`reason`|`String`|Justificativa da decisão.|
-
-## MinutesResponseDTO
-Ata como o aplicativo a exibe: situação, texto (o rascunho só para o presidente), presentes e ausentes, contagem, resposta do usuário e, para o presidente, a resposta de cada pessoa.
-
-Camada: API (dto). Arquivo: `dto/MinutesResponseDTO.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`meetingId`|`Long`|Identificador da reunião.|
-|`status`|`MinutesStatus`|Situação do registro.|
-|`topics`|`String`|Assuntos tratados na ata.|
-|`decisions`|`String`|Decisões registradas na ata.|
-|`notes`|`String`|Observações adicionais da ata.|
-|`writtenByName`|`String`|Nome de conta que redigiu a ata.|
-|`updatedAt`|`LocalDateTime`|Instante da última alteração.|
-|`submittedAt`|`LocalDateTime`|Instante de envio da ata para aprovação.|
-|`closedAt`|`LocalDateTime`|Instante de encerramento.|
-|`present`|`List<Person>`|Participantes com entrada registrada.|
-|`absent`|`List<Person>`|Participantes sem entrada registrada.|
-|`totalApproved`|`int`|Quantidade de respostas favoráveis à aprovação da ata.|
-|`totalRejected`|`int`|Quantidade de respostas contrárias à aprovação da ata.|
-|`totalPending`|`int`|Quantidade de participantes aptos a responder à ata que ainda não enviaram sua decisão.|
-|`viewerPresent`|`boolean`|Indicação de entrada registrada por quem consulta a ata.|
-|`canAnswer`|`boolean`|Permissão atual para responder à ata.|
-|`myAnswer`|`Answer`|Resposta do usuário atual à ata.|
-|`answers`|`List<Answer>`|Respostas de aprovação ou reprovação da ata.|
-
-### Métodos
-
-#### from
-Monta o objeto de resposta a partir dos dados recebidos. Visibilidade: público, estático.
-
-##### Entrada
-- `meetingId: Long`, Identificador da reunião
-- `minutes: MeetingMinutes`, ata da reunião
-- `participants: List<MeetingParticipant>`, participantes da reunião
-- `responses: List<MinutesResponse>`, respostas registradas para a ata
-- `viewerId: Long`, identificador de quem consulta
-- `president: boolean`, indica se o destinatário é o presidente
-
-##### Retorno
-- `MinutesResponseDTO`: Novo DTO com presentes/ausentes e permissões do observador. Sem ata, mantém os dados de presença e situação null; rascunho só revela texto ao presidente. Após envio, inclui totais e a resposta do observador; a lista individual de respostas é preenchida somente para o presidente.
-
-#### isViewerPresent
-Retorna o indicador `viewerPresent`: indicação de entrada registrada por quem consulta a ata. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: Indicação de entrada registrada por quem consulta a ata.
-
-#### isCanAnswer
-Retorna o indicador `canAnswer`: permissão atual para responder à ata. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: Permissão atual para responder à ata.
-
-### Tipo interno `MinutesResponseDTO.Person`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`userId`|`Long`|Identificador da conta de usuário.|
-|`userName`|`String`|Nome do usuário.|
-
-### Tipo interno `MinutesResponseDTO.Answer`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`userId`|`Long`|Identificador da conta de usuário.|
-|`userName`|`String`|Nome do usuário.|
-|`approved`|`Boolean`|True para aprovação, false para reprovação e null quando a pessoa ainda não respondeu à ata.|
-|`reason`|`String`|Justificativa da decisão.|
-|`respondedAt`|`LocalDateTime`|Instante em que a resposta foi registrada.|
-
-## PollRequestDTO
-Pergunta (até 150 caracteres) e descrição opcional (até 500) de uma nova votação, com as validações.
-
-Camada: API (dto). Arquivo: `dto/PollRequestDTO.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`question`|`String`|Pergunta submetida à votação.|
-|`description`|`String`|Descrição textual.|
-
-## PollVoteDTO
-Escolha do voto e justificativa opcional (até 280 caracteres), com as validações.
-
-Camada: API (dto). Arquivo: `dto/PollVoteDTO.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`choice`|`VoteChoice`|Escolha do voto: sim, não ou abstenção.|
-|`justification`|`String`|Justificativa opcional da abstenção, desconsiderada nos votos sim e não.|
-
-## PollResponseDTO
-Votação como o aplicativo a exibe: situação, contagem e votos conforme o perfil, quem não votou e o resultado calculado (PollResult); declara os tipos internos Vote e Person.
-
-Camada: API (dto). Arquivo: `dto/PollResponseDTO.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`id`|`Long`|Identificador do registro.|
-|`question`|`String`|Pergunta submetida à votação.|
-|`description`|`String`|Descrição textual.|
-|`openedByName`|`String`|Nome de conta que abriu a votação.|
-|`openedAt`|`LocalDateTime`|Instante de abertura da votação.|
-|`closed`|`boolean`|Indicação de votação encerrada.|
-|`closedAt`|`LocalDateTime`|Instante de encerramento.|
-|`closedByName`|`String`|Nome de conta que encerrou a votação.|
-|`closedAutomatically`|`boolean`|Indicação de encerramento pelo término da reunião.|
-|`eligible`|`int`|Quantidade de presentes habilitados a votar.|
-|`totalVotes`|`int`|Quantidade total de votos registrados.|
-|`canVote`|`boolean`|Permissão atual para votar.|
-|`myVote`|`Vote`|Voto do usuário atual.|
-|`result`|`PollResult`|Resultado calculado.|
-|`yes`|`Integer`|Quantidade de votos Sim.|
-|`no`|`Integer`|Quantidade de votos Não.|
-|`abstain`|`Integer`|Quantidade de abstenções.|
-|`votes`|`List<Vote>`|Votos registrados.|
-|`notVoted`|`List<Person>`|Presentes que ainda não votaram.|
-
-### Métodos
-
-#### from
-Monta o objeto de resposta a partir dos dados recebidos. Visibilidade: público, estático.
-
-##### Entrada
-- `poll: MeetingPoll`, votação da reunião
-- `participants: List<MeetingParticipant>`, participantes da reunião
-- `pollVotes: List<PollVote>`, votos registrados na votação
-- `viewerId: Long`, identificador de quem consulta
-- `president: boolean`, indica se o destinatário é o presidente
-- `now: LocalDateTime`, instante de referência usado no cálculo
-
-##### Retorno
-- `PollResponseDTO`: Novo DTO com pergunta, abertura/encerramento, elegibilidade, total de votos e voto do observador. Contagens por opção e votos individuais são preenchidos para o presidente ou após encerrar; o resultado só é definido após encerrar, como APPROVED, REJECTED, TIE ou NO_VOTES.
-
-#### isClosed
-Retorna o indicador `closed`: indicação de votação encerrada. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: Indicação de votação encerrada.
-
-#### isClosedAutomatically
-Retorna o indicador `closedAutomatically`: indicação de encerramento pelo término da reunião. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: Indicação de encerramento pelo término da reunião.
-
-#### isCanVote
-Retorna o indicador `canVote`: permissão atual para votar. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: Permissão atual para votar.
-
-### Tipo interno `PollResponseDTO.PollResult`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`APPROVED`|`PollResult`|Mais votos sim que não.|
-|`REJECTED`|`PollResult`|Mais votos não que sim.|
-|`TIE`|`PollResult`|Mesma quantidade de votos sim e não, havendo votos contabilizados.|
-|`NO_VOTES`|`PollResult`|Nenhum voto registrado na votação.|
-
-### Tipo interno `PollResponseDTO.Vote`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`userId`|`Long`|Identificador da conta de usuário.|
-|`userName`|`String`|Nome do usuário.|
-|`choice`|`VoteChoice`|Escolha do voto: sim, não ou abstenção.|
-|`justification`|`String`|Justificativa opcional da abstenção, desconsiderada nos votos sim e não.|
-|`votedAt`|`LocalDateTime`|Instante do voto.|
-
-### Tipo interno `PollResponseDTO.Person`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`userId`|`Long`|Identificador da conta de usuário.|
-|`userName`|`String`|Nome do usuário.|
-
-## AttendanceReportDTO
-Resposta do relatório: filtros recebidos, totais calculados (reuniões, minutos só das reuniões com saída, comissões e aviso de saída não registrada), reuniões e opções de comissão.
-
-Camada: API (dto). Arquivo: `dto/AttendanceReportDTO.java`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`from`|`LocalDate`|Início do intervalo consultado.|
-|`to`|`LocalDate`|Fim do intervalo consultado.|
-|`committeeId`|`Long`|Identificador da comissão.|
-|`totalMeetings`|`int`|Quantidade total de reuniões consultadas.|
-|`totalMinutes`|`long`|Soma das durações de participação em minutos.|
-|`totalCommittees`|`int`|Quantidade total de comissões consultadas.|
-|`missingExit`|`boolean`|Indicação de participação sem saída registrada.|
-|`rows`|`List<Row>`|Linhas da lista ou do relatório.|
-|`committees`|`List<CommitteeOption>`|Comissões consultadas.|
-
-### Métodos
-
-#### isMissingExit
-Retorna o indicador `missingExit`: indicação de participação sem saída registrada. Visibilidade: público.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: Indicação de participação sem saída registrada.
-
-### Tipo interno `AttendanceReportDTO.Row`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`meetingId`|`Long`|Identificador da reunião.|
-|`title`|`String`|Título apresentado.|
-|`committeeId`|`Long`|Identificador da comissão.|
-|`committeeName`|`String`|Nome da comissão.|
-|`startsAt`|`LocalDateTime`|Data e hora local de início da reunião.|
-|`enteredAt`|`LocalDateTime`|Instante da entrada registrada na reunião.|
-|`leftAt`|`LocalDateTime`|Instante da saída registrada da reunião.|
-|`durationMinutes`|`Long`|Duração em minutos.|
-
-### Tipo interno `AttendanceReportDTO.CommitteeOption`
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`committeeId`|`Long`|Identificador da comissão.|
-|`committeeName`|`String`|Nome da comissão.|
-
-## SettingsScreen
-Aba "Ajustes" do usuário com perfil USER, aberta num menu com as páginas Perfil (dados pessoais, tema e a folha de duas etapas da troca de e-mail), Segurança (troca de senha e biometria), Meu Relatório de Reuniões e Ajuda, e com o grupo Status de Presença (Presente, Ausente e Ocupado, salvos no toque)..
-
-Camada: Aplicativo (tela). Arquivo: `screens/SettingsScreen.tsx`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`section`|`SettingsSection`|Seção de Ajustes atualmente aberta.|
-|`sectionRef`|`React.RefObject<SettingsSection>`|Referência persistente entre renderizações para seção de Ajustes atualmente aberta.|
-|`helpTopic`|`string \| null`|Tópico aberto na Ajuda.|
-|`helpQuery`|`string`|Texto da pesquisa na Ajuda.|
-|`helpProfile`|`HelpProfile \| null`|Perfil expandido na Ajuda.|
-|`email`|`string`|Endereço de e-mail da conta.|
-|`savedThemeRef`|`React.RefObject<ThemeType>`|Tema salvo que deve ser restaurado ao cancelar a prévia.|
-|`loadedSession`|`React.RefObject<{ token: string; userId: number \| null \| undefined; } \| null>`|Sessão à qual pertence o perfil carregado.|
-|`showCurrentPassword`|`boolean`|Indicação de senha atual visível.|
-|`showNewPassword`|`boolean`|Indicação de nova senha visível.|
-|`showConfirmPassword`|`boolean`|Indicação de confirmação de senha visível.|
-|`loadingProfile`|`boolean`|Indicação de carregamento de perfil de público do manual.|
-|`loadError`|`string`|Mensagem da falha de carregamento.|
-|`profileError`|`string`|Mensagem de falha de perfil de público do manual.|
-|`preferencesError`|`string`|Mensagem de falha ao salvar preferências.|
-|`passwordError`|`string`|Mensagem de falha de senha informada.|
-|`emailRequestError`|`string`|Mensagem de falha na troca de e-mail.|
-|`savingSection`|`"status" \| SettingsSection \| null`|Seção de Ajustes cujo envio está em andamento.|
-|`changingPassword`|`boolean`|Indicação de troca de senha em andamento.|
-|`profileRequestPending`|`React.RefObject<boolean>`|Indicação de envio do perfil em andamento.|
-|`passwordRequestPending`|`React.RefObject<boolean>`|Indicação de envio da senha em andamento.|
-|`profileReadVersion`|`React.RefObject<number>`|Versão da leitura do perfil para ignorar respostas antigas.|
-|`themePreviewTimer`|`React.RefObject<number \| null>`|Temporizador que agrupa mudanças rápidas da prévia do tema.|
-|`pendingTheme`|`React.RefObject<ThemeType \| null>`|Tema cuja prévia ainda aguarda aplicação.|
-|`emailModalVisible`|`boolean`|Indicação de folha de troca de e-mail aberta.|
-|`emailStep`|`2 \| 1`|Etapa visível da troca de e-mail.|
-|`currentCodeError`|`string`|Mensagem de falha de código enviado ao e-mail atual na primeira etapa da troca.|
-|`newEmailCodeError`|`string`|Mensagem de falha de código enviado ao novo endereço na segunda etapa da troca.|
-|`loadingModal`|`boolean`|Indicação de carregamento de janela modal aberta.|
-|`changeCooldown`|`number`|Segundos até permitir novo código da troca de e-mail.|
-|`emailFlowStep`|`React.RefObject<0 \| 2 \| 1>`|Etapa ativa da troca de e-mail usada para validar respostas.|
-|`emailRequestPending`|`React.RefObject<boolean>`|Indicação de requisição da troca de e-mail em andamento.|
-|`currentCodeAttempt`|`React.RefObject<string \| null>`|Controle da tentativa de código enviado ao e-mail atual na primeira etapa da troca.|
-|`newEmailCodeAttempt`|`React.RefObject<string \| null>`|Controle da tentativa de código enviado ao novo endereço na segunda etapa da troca.|
-|`screenActive`|`React.RefObject<boolean>`|Indicação de tela ainda ativa para aplicar resultados.|
-|`unsavedRef`|`React.RefObject<{ profile: boolean; }>`|Referência à existência de alterações não salvas.|
-|`askUnsavedRef`|`React.RefObject<(proceed: () => void) => boolean>`|Ação que pergunta sobre alterações não salvas.|
-|`changeSectionRef`|`React.RefObject<(next: SettingsSection) => void>`|Ação atual que troca a seção de Ajustes.|
-|`helpTopicRef`|`React.RefObject<string \| null>`|Referência persistente entre renderizações para tópico aberto na Ajuda.|
-
-### Métodos
-
-#### errorMessage
-Extrai a mensagem da falha para exibição ao usuário. Visibilidade: módulo.
-
-##### Entrada
-- `error: unknown`, mensagem ou objeto da falha
-- `fallback: string`, valor usado quando a entrada não é válida
-
-##### Retorno
-- `string`: Mensagem aproveitável do erro recebido, ou o texto alternativo informado quando não há mensagem válida.
-
-#### readResponse
-Lê a resposta HTTP e exige a estrutura esperada antes de atualizar o perfil. Visibilidade: módulo.
-
-##### Entrada
-- `response: Response`, Resposta HTTP recebida do servidor
-- `fallback: string`, valor usado quando a entrada não é válida
-
-##### Retorno
-- `Promise<Record<string, unknown>>`: Objeto JSON da resposta bem-sucedida; lança erro quando a resposta HTTP falha ou o corpo não corresponde à estrutura exigida.
-
-#### SettingsScreen
-Aba "Ajustes" do usuário com perfil USER, aberta num menu com as páginas Perfil (dados pessoais, tema e a folha de duas etapas da troca de e-mail), Segurança (troca de senha e biometria), Meu Relatório de Reuniões e Ajuda, e com o grupo Status de Presença (Presente, Ausente e Ocupado, salvos no toque). Visibilidade: público.
-
-##### Entrada
-- `{ navigation, route }: any`, navegação e parâmetros usados para abrir as seções de Ajustes, Ajuda ou Meu Relatório
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### isCurrentScreen
-Confere se a resposta ainda pertence à tela, sessão e seção atuais. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: True quando a resposta ainda pertence à tela, sessão e seção atuais; false caso contrário.
-
-#### cancelThemePreview
-Cancela o temporizador e restaura o tema salvo quando a prévia é descartada. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### previewTheme
-Aplica a prévia do tema agrupando toques rápidos antes de renderizar. Visibilidade: privado.
-
-##### Entrada
-- `value: ThemeType`, preferência de tema escolhida para pré-visualização no aplicativo
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### clearPasswords
-Limpa senha atual, nova senha, confirmação e suas mensagens. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### loadProfile
-Consulta o perfil e atualiza os campos apenas se a sessão ainda é a mesma. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### discardSection
-Descarta as alterações locais da seção, incluindo foto, tema e senhas quando aplicável. Visibilidade: privado.
-
-##### Entrada
-- `target: SettingsSection`, alvo da ação ou elemento que receberá foco
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### askUnsaved
-Pede confirmação para sair quando há alterações ainda não salvas. Visibilidade: privado.
-
-##### Entrada
-- `proceed: () => void`, ação executada quando a saída da tela é permitida
-
-##### Retorno
-- `boolean`: True quando a saída foi interceptada por gravação ou alterações pendentes; false quando o fluxo pode continuar sem confirmação.
-
-#### changeSection
-Troca a seção após conferir o descarte das alterações pendentes. Visibilidade: privado.
-
-##### Entrada
-- `next: SettingsSection`, próximo valor ou estado do fluxo
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### switchSection
-Aplica a troca de seção e limpa os estados que não devem persistir. Visibilidade: privado.
-
-##### Entrada
-- `next: SettingsSection`, próximo valor ou estado do fluxo
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### mapFieldErrors
-Relaciona os erros de validação da API aos campos do perfil. Visibilidade: privado.
-
-##### Entrada
-- `data: Record<string, unknown>`, corpo do erro de validação da API, cujas mensagens serão associadas aos campos de Ajustes
-- `target: 'profile' | 'password'`, alvo da ação ou elemento que receberá foco
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### handleSaveProfile
-Valida e envia os dados do perfil, grava a foto pendente e atualiza a sessão. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<boolean>`: True quando o perfil e eventual foto em rascunho foram confirmados; false em bloqueio, validação, perda de contexto ou falha, inclusive falha isolada da foto.
-
-#### handleSaveStatus
-Salva na hora o status de presença tocado no menu de Ajustes, reenviando o tema salvo sem mudança, e exibe o aviso de confirmação. Visibilidade: privado.
-
-##### Entrada
-- `value: PresenceStatus`: status de presença tocado no menu de Ajustes: PRESENT, AWAY ou BUSY.
-
-##### Retorno
-- `Promise<void>`: Nenhum valor; ao concluir, o status salvo fica marcado e o aviso foi exibido, ou a mensagem de falha aparece abaixo das opções. Não envia nada se o status tocado já é o atual.
-
-#### endSession
-Encerra a sessão atual e retorna à tela de acesso. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<number | undefined>`: Geração da sessão após encerrar o acesso e limpar o armazenamento; undefined quando a tela já perdeu o contexto atual.
-
-#### handleChangePassword
-Confere a identidade, envia senha atual e nova senha e encerra a sessão após a alteração. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### handleLogout
-Solicita confirmação e encerra a sessão, considerando alterações locais não salvas. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### openEmailChangeModal
-Abre a troca de e-mail e solicita o código enviado ao endereço atual. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### handleResendCurrentCode
-Solicita outro código para a primeira etapa da troca de e-mail. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### handleAdvanceToStep2
-Confere o código atual e o novo e-mail antes de avançar à confirmação do endereço novo. Visibilidade: privado.
-
-##### Entrada
-- `enteredCode?: string`, código digitado pelo usuário
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### tryVerifyCurrentCode
-Inicia a validação do código atual quando os dados necessários estão preenchidos. Visibilidade: privado.
-
-##### Entrada
-- `enteredCode: string`, código digitado pelo usuário
-
-##### Retorno
-- `Promise<void> | undefined`: Sem valor de resultado; a função realiza a ação descrita quando suas condições de execução estão atendidas.
-
-#### handleCurrentCodeChange
-Normaliza o código do e-mail atual e limpa a falha anterior. Visibilidade: privado.
-
-##### Entrada
-- `text: string`, texto digitado no código enviado ao e-mail atual
-
-##### Retorno
-- `Promise<void> | undefined`: Sem valor de resultado; a função realiza a ação descrita quando suas condições de execução estão atendidas.
-
-#### handleResendNewEmailCode
-Solicita novo código para confirmar o endereço de e-mail pendente. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### handleCompleteEmailChange
-Confere o código do endereço novo e conclui a troca, atualizando o perfil da sessão. Visibilidade: privado.
-
-##### Entrada
-- `enteredCode?: string`, código digitado pelo usuário
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### handleNewEmailCodeChange
-Normaliza o código do endereço novo e prepara sua validação. Visibilidade: privado.
-
-##### Entrada
-- `text: string`, texto digitado no código enviado ao novo e-mail
-
-##### Retorno
-- `Promise<void> | undefined`: Sem valor de resultado; a função realiza a ação descrita quando suas condições de execução estão atendidas.
-
-#### closeEmailChangeModal
-Fecha a folha de troca de e-mail e limpa códigos e mensagens locais. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### feedback
-Renderiza o aviso de sucesso ou falha da seção de Ajustes. Visibilidade: privado.
-
-##### Entrada
-- `message: string`, mensagem apresentada ou enviada
-
-##### Retorno
-- `React.JSX.Element | null`: Conteúdo visual produzido pela função; null indica que não há conteúdo a mostrar.
-
-#### renderPassword
-Renderiza os campos de senha atual, nova senha e confirmação. Visibilidade: privado.
-
-##### Entrada
-- `field: keyof PasswordValues`, campo do formulário
-- `label: string`, rótulo visível
-- `placeholder: string`, texto de orientação do campo vazio
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### toggle
-Renderiza o controle de seleção de uma preferência. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### renderProfile
-Renderiza foto, nome, telefone e biografia com seus campos de edição. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### menuItem
-Renderiza uma entrada do menu de Ajustes com ícone e descrição. Visibilidade: privado.
-
-##### Entrada
-- `target: SettingsSection`, alvo da ação ou elemento que receberá foco
-- `icon: React.ComponentProps<typeof Ionicons>['name']`, nome do ícone
-- `title: string`, título apresentado
-- `subtitle: string`, subtítulo
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### renderMenu
-Renderiza o menu de acesso às páginas de Ajustes, relatório e Ajuda. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### renderSecurity
-Renderiza troca de senha, troca de e-mail e bloqueio biométrico. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-## MinutesSection
-Cartão "Ata" do detalhe da reunião e páginas "Escrever ata" (ou "Corrigir ata"), "Ata da reunião", "Reprovar ata" e "Aprovação da ata": escrever, salvar rascunho, enviar e reenviar, aprovar, reprovar, acompanhar e encerrar a aprovação.
-
-Camada: Aplicativo (componente). Arquivo: `components/meetings/MinutesSection.tsx`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`minutes`|`Minutes \| null`|Ata da reunião.|
-|`loadFailed`|`boolean`|Indicação de falha ao carregar os dados.|
-|`busy`|`boolean`|Indicação de operação em andamento.|
-|`error`|`string`|Mensagem ou objeto da falha.|
-|`topics`|`string`|Assuntos tratados na ata.|
-|`decisions`|`string`|Decisões registradas na ata.|
-|`notes`|`string`|Observações adicionais da ata.|
-|`reason`|`string`|Justificativa da decisão.|
-|`fieldErrors`|`{ topics?: string; decisions?: string; reason?: string; }`|Mensagens de validação por campo.|
-|`filled`|`React.RefObject<boolean>`|Indica que os campos de edição já foram preenchidos com a ata carregada, evitando sobrescrever a digitação ao atualizar a consulta.|
-|`busyRef`|`React.RefObject<boolean>`|Referência persistente entre renderizações para indicação de operação em andamento.|
-
-### Métodos
-
-#### minutesTitle
-Escolhe o título da página interna da ata. Visibilidade: público.
-
-##### Entrada
-- `page: MinutesPage`, Página interna atualmente aberta
-- `status: MinutesStatus | null`, situação do registro
-
-##### Retorno
-- `string`: Título em português correspondente à página interna da ata selecionada.
-
-#### MinutesSection
-Cartão "Ata" do detalhe da reunião e páginas "Escrever ata" (ou "Corrigir ata"), "Ata da reunião", "Reprovar ata" e "Aprovação da ata": escrever, salvar rascunho, enviar e reenviar, aprovar, reprovar, acompanhar e encerrar a aprovação Visibilidade: público.
-
-##### Entrada
-- `{ meeting, president, userId, token, page, onPage, onChanged }: Props`, dados e callbacks de entrada de `MinutesSection`, detalhados na ficha do tipo Props desta unidade
-
-##### Retorno
-- `React.JSX.Element | null`: Conteúdo visual produzido pela função; null indica que não há conteúdo a mostrar.
-
-#### send
-Envia uma operação da ata, valida a resposta e atualiza seu conteúdo e a reunião. Visibilidade: privado.
-
-##### Entrada
-- `path: string`, caminho da requisição
-- `method: 'POST' | 'PUT'`, método HTTP
-- `body: unknown`, corpo enviado na requisição
-- `title: string`, título apresentado
-- `message: string`, mensagem apresentada ou enviada
-
-##### Retorno
-- `Promise<Minutes | null>`: Dados da ata, seu estado de aprovação, respostas dos participantes e totais por decisão; a ausência representa recurso não encontrado ou operação sem resultado.
-
-#### open
-Seleciona a página da ata e prepara os textos para leitura ou edição. Visibilidade: privado.
-
-##### Entrada
-- `next: MinutesPage`, próximo valor ou estado do fluxo
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### sectionText
-Renderiza uma seção textual da ata, com numeração quando solicitada. Visibilidade: privado.
-
-##### Entrada
-- `label: string`, rótulo visível
-- `value: string | null`, conteúdo da seção da ata, ou null quando não foi preenchido
-- `numbered?: boolean`, indicação de apresentação do texto como itens numerados
-
-##### Retorno
-- `React.JSX.Element | null`: Conteúdo visual produzido pela função; null indica que não há conteúdo a mostrar.
-
-#### people
-Renderiza a lista de presentes envolvidos na aprovação da ata. Visibilidade: privado.
-
-##### Entrada
-- `list: Minutes`, lista de dados que será apresentada
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### answerBadge
-Escolhe o selo visual da aprovação, reprovação ou resposta pendente. Visibilidade: privado.
-
-##### Entrada
-- `answer: MinutesAnswer`, decisão do participante recebida ou exibida
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### answerRow
-Renderiza a resposta da pessoa e seu motivo quando informado. Visibilidade: privado.
-
-##### Entrada
-- `answer: MinutesAnswer`, decisão do participante recebida ou exibida
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### validate
-Valida assuntos e decisões exigidos para enviar a ata para aprovação. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `boolean`: True quando assuntos e decisões contêm texto após trim; false quando algum desses campos está vazio.
-
-#### submit
-Valida e envia ou reenvia a ata aos presentes para aprovação. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### saveDraft
-Recusa localmente os três campos vazios e envia o rascunho parcial preenchido ao servidor. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### reject
-Confere o motivo da reprovação e confirma o registro dessa decisão. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### close
-Pede confirmação e solicita o encerramento da aprovação da ata pelo presidente. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### approve
-Pede confirmação e registra a aprovação da ata pelo usuário presente. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-## MeetingPolls
-Cartão "Votações" do detalhe da reunião e páginas "Abrir votação" e "Votação": abrir, votar com confirmação, contagem ao vivo do presidente, encerrar e resultado nominal.
-
-Camada: Aplicativo (componente). Arquivo: `components/meetings/MeetingPolls.tsx`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`polls`|`Poll[] \| null`|Votações da reunião.|
-|`busy`|`boolean`|Indicação de operação em andamento.|
-|`error`|`string`|Mensagem ou objeto da falha.|
-|`question`|`string`|Pergunta submetida à votação.|
-|`description`|`string`|Descrição textual.|
-|`questionError`|`string`|Mensagem de falha de pergunta submetida à votação.|
-|`choice`|`VoteChoice \| null`|Escolha do voto: sim, não ou abstenção.|
-|`justification`|`string`|Justificativa opcional da abstenção, desconsiderada nos votos sim e não.|
-|`busyRef`|`React.RefObject<boolean>`|Referência persistente entre renderizações para indicação de operação em andamento.|
-
-### Métodos
-
-#### pollTitle
-Escolhe o título da página interna da votação. Visibilidade: público.
-
-##### Entrada
-- `page: PollPage`, Página interna atualmente aberta
-
-##### Retorno
-- `string`: Título em português correspondente à página interna da votação selecionada.
-
-#### plural
-Escolhe a forma singular ou plural conforme a quantidade. Visibilidade: módulo.
-
-##### Entrada
-- `value: number`, quantidade que determina o uso do rótulo singular ou plural
-- `one: string`, texto para uma ocorrência
-- `many: string`, texto para várias ocorrências
-
-##### Retorno
-- `string`: Quantidade seguida do rótulo singular quando vale 1, ou do rótulo plural nos demais casos.
-
-#### MeetingPolls
-Cartão "Votações" do detalhe da reunião e páginas "Abrir votação" e "Votação": abrir, votar com confirmação, contagem ao vivo do presidente, encerrar e resultado nominal Visibilidade: público.
-
-##### Entrada
-- `{ meeting, president, userId, token, page, onPage, onChanged }: Props`, dados e callbacks de entrada de `MeetingPolls`, detalhados na ficha do tipo Props desta unidade
-
-##### Retorno
-- `React.JSX.Element | null`: Conteúdo visual produzido pela função; null indica que não há conteúdo a mostrar.
-
-#### send
-Envia a operação de votação e valida a lista retornada, exibindo sucesso ou falha. Visibilidade: privado.
-
-##### Entrada
-- `path: string`, caminho da requisição
-- `body: unknown`, corpo enviado na requisição
-- `title: string`, título apresentado
-- `message: string`, mensagem apresentada ou enviada
-
-##### Retorno
-- `Promise<Poll[] | null>`: Pergunta da votação, período de resposta, totais e resultado, com o voto do usuário atual; a ausência representa recurso não encontrado ou operação sem resultado.
-
-#### choiceColor
-Escolhe a cor associada à opção de voto. Visibilidade: privado.
-
-##### Entrada
-- `value: VoteChoice`, opção YES, NO ou ABSTAIN cuja cor será usada no resultado
-
-##### Retorno
-- `string`: Cor do tema correspondente a sim, não ou abstenção.
-
-#### resultColor
-Escolhe a cor do resultado da votação. Visibilidade: privado.
-
-##### Entrada
-- `poll: Poll`, votação da reunião
-
-##### Retorno
-- `string`: Cor do tema correspondente ao resultado da votação.
-
-#### openPoll
-Valida a pergunta e envia a abertura da votação, retornando à página de acompanhamento após sucesso. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `Promise<void>`: Conclusão assíncrona da ação descrita, sem um valor de resultado.
-
-#### bars
-Renderiza as barras da contagem de votos quando o usuário pode vê-la. Visibilidade: privado.
-
-##### Entrada
-- `label: string`, rótulo visível
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### voteRows
-Renderiza os votos nominais disponíveis no resultado da votação. Visibilidade: privado.
-
-##### Entrada
-- `label: string`, rótulo visível
-
-##### Retorno
-- `React.JSX.Element | null`: Conteúdo visual produzido pela função; null indica que não há conteúdo a mostrar.
-
-#### missing
-Renderiza os presentes que ainda não registraram voto. Visibilidade: privado.
-
-##### Entrada
-- `label: string`, rótulo visível
-- `badge: string`, selo exibido junto à informação
-
-##### Retorno
-- `React.JSX.Element | null`: Conteúdo visual produzido pela função; null indica que não há conteúdo a mostrar.
-
-#### vote
-Confere a opção e a justificativa da abstenção e pede confirmação antes de registrar o voto. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-#### closePoll
-Pede confirmação com a contagem atual e solicita o encerramento da votação. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-## AttendanceReport
-Página "Meu Relatório" de Ajustes: totais, filtros de período e de comissão, período personalizado, reuniões agrupadas por mês e mensagens de vazio e de erro.
-
-Camada: Aplicativo (componente). Arquivo: `components/settings/AttendanceReport.tsx`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`period`|`ReportPeriod`|Período selecionado para o relatório.|
-|`committeeId`|`number \| null`|Identificador da comissão.|
-|`custom`|`{ from: Date; to: Date; } \| null`|Intervalo personalizado ou regra personalizada em edição.|
-|`editing`|`{ from: Date; to: Date; } \| null`|Rascunho do intervalo personalizado, com datas inicial e final, enquanto o seletor de período está aberto.|
-|`customError`|`string`|Mensagem de validação da seleção personalizada.|
-|`report`|`Report \| null`|Relatório individual de participação.|
-|`error`|`string`|Mensagem ou objeto da falha.|
-|`loading`|`boolean`|Indicação de carregamento em andamento.|
-|`reload`|`number`|Contador usado para solicitar nova leitura.|
-
-### Métodos
-
-#### AttendanceReport
-Página "Meu Relatório" de Ajustes: totais, filtros de período e de comissão, período personalizado, reuniões agrupadas por mês e mensagens de vazio e de erro Visibilidade: público.
-
-##### Entrada
-- `{ token }: { token: string | null }`, token da sessão usado para consultar o relatório individual de presença
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### chip
-Renderiza uma opção compacta de período ou comissão para filtrar o relatório. Visibilidade: privado.
-
-##### Entrada
-- `label: string`, rótulo visível
-- `selected: boolean`, indica se esta opção é a seleção atual do controle
-- `onPress: () => void`, Trata o toque no componente
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### tile
-Renderiza um total do relatório individual. Visibilidade: privado.
-
-##### Entrada
-- `value: string`, total já formatado que será exibido no cartão de resumo do relatório
-- `label: string`, rótulo visível
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### apply
-Valida as datas personalizadas e aplica o novo período da consulta. Visibilidade: privado.
-
-##### Entrada
-- Nenhuma.
-
-##### Retorno
-- `void`: sem valor de retorno.
-
-## HelpCenter
-Página "Ajuda" de Ajustes: campo de busca, cartões dos cinco perfis com os seus tópicos, resultados da busca e página do tópico com passo a passo, destaque e "Veja também"; só texto, sem imagens.
-
-Camada: Aplicativo (componente). Arquivo: `components/settings/HelpCenter.tsx`.
-
-### Métodos
-
-#### HelpCenter
-Página "Ajuda" de Ajustes: campo de busca, cartões dos cinco perfis com os seus tópicos, resultados da busca e página do tópico com passo a passo, destaque e "Veja também"; só texto, sem imagens Visibilidade: público.
-
-##### Entrada
-- `{ topicId, onOpenTopic, query, onQuery: setQuery, openProfile, onOpenProfile: setOpenProfile }: Props`, dados e callbacks de entrada de `HelpCenter`, detalhados na ficha do tipo Props desta unidade
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-#### topicRow
-Renderiza um resultado ou entrada de tópico e sua ação de abertura. Visibilidade: privado.
-
-##### Entrada
-- `topic: HelpTopic`, tópico do manual
-- `showProfile?: boolean`, indicação de mostrar o perfil junto ao resultado da pesquisa
-
-##### Retorno
-- `React.JSX.Element`: conteúdo renderizado.
-
-## minutes
-Tipos e rótulos da ata, limites dos campos, textos da contagem e do resultado, datas no formato da ata e leitura conferida da resposta da API.
-
-Camada: Aplicativo (utilitário). Arquivo: `utils/minutes.ts`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`MINUTES_LABELS`|`Record<MinutesStatus, string>`|Nomes em português dos estados da ata.|
-|`MAX_TOPICS`|`4000`|Limite de caracteres dos assuntos e decisões da ata.|
-|`MAX_NOTES`|`2000`|Limite de caracteres das observações da ata.|
-|`MAX_REASON`|`300`|Limite de caracteres do motivo de reprovação da ata.|
-
-### Métodos
-
-#### formatMoment
-Formata o instante da ata para apresentação em português. Visibilidade: público.
-
-##### Entrada
-- `value: string | null`, data e hora locais do evento da ata, ou null quando ausentes
-
-##### Retorno
-- `string`: Dia e mês por extenso seguidos do horário local; texto vazio quando o instante está ausente.
-
-#### countText
-Monta o texto de quantidade de aprovações, reprovações ou pendências da ata. Visibilidade: público.
-
-##### Entrada
-- `minutes: Pick<Minutes, 'totalApproved' | 'totalRejected' | 'totalPending'>`, ata da reunião
-
-##### Retorno
-- `string`: Frase com quantidades de aprovações, reprovações e respostas pendentes, usando singular ou plural.
-
-#### rejectionText
-Monta a explicação da reprovação da ata, incluindo a ausência de maioria de aprovações. Visibilidade: público.
-
-##### Entrada
-- `minutes: Pick<Minutes, 'totalApproved' | 'totalRejected'>`, ata da reunião
-
-##### Retorno
-- `string`: Explicação da reprovação: ausência de respostas, empate ou maioria contrária entre quem respondeu.
-
-#### record
-Confere se o valor recebido é um objeto não nulo e não é uma lista. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `value is Record<string, unknown>`: True quando o valor é um objeto não nulo e não é vetor; false caso contrário.
-
-#### positive
-Confere se o valor recebido é um identificador inteiro positivo. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `boolean`: True quando o valor é um número inteiro seguro maior que zero; false caso contrário.
-
-#### textOrNull
-Confere um campo textual que também pode estar ausente. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `string | null`: A string recebida, incluindo texto vazio, ou null para valores de outros tipos.
-
-#### count
-Confere se o valor é uma contagem numérica válida. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `number`: O número recebido quando é inteiro seguro não negativo; zero para qualquer outro valor.
-
-#### readPeople
-Valida a lista de pessoas presentes usada na aprovação da ata. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, lista de presentes ou ausentes da ata recebida da API
-
-##### Retorno
-- `MinutesPerson[]`: Lista de identificador e nome das pessoas com dados válidos; lista vazia se a entrada não for um vetor.
-
-#### readAnswer
-Valida uma resposta individual à aprovação da ata. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, resposta individual de um participante à aprovação da ata
-
-##### Retorno
-- `MinutesAnswer | null`: Resposta com identificação da pessoa, decisão, motivo e instante, ou null quando identificador/nome são inválidos.
-
-#### readMinutes
-Valida o conteúdo da ata, estado, respostas e permissões devolvidos pela API. Visibilidade: público.
-
-##### Entrada
-- `data: unknown`, corpo da resposta com texto, situação, participantes e decisões da ata
-
-##### Retorno
-- `Minutes`: Ata com campos normalizados, listas de presentes e ausentes, contadores e permissões de resposta; lança erro se meetingId for inválido.
-
-## polls
-Tipos da votação, rótulos Sim, Não e Abstenção, limites dos campos, porcentagens pelo maior resto, textos do resultado e leitura das respostas da API.
-
-Camada: Aplicativo (utilitário). Arquivo: `utils/polls.ts`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`CHOICE_LABELS`|`Record<VoteChoice, string>`|Rótulos Sim, Não e Abstenção das opções de voto.|
-|`MAX_QUESTION`|`150`|Limite de caracteres da pergunta da votação.|
-|`MAX_DESCRIPTION`|`500`|Limite de caracteres da descrição da votação.|
-|`MAX_JUSTIFICATION`|`280`|Limite de caracteres da justificativa da abstenção.|
-
-### Métodos
-
-#### percentages
-Calcula os percentuais de Sim, Não e Abstenção a partir das quantidades. Visibilidade: público.
-
-##### Entrada
-- `counts: number[]`, quantidades de votos de cada opção, na ordem em que os percentuais serão apresentados
-
-##### Retorno
-- `number[]`: Percentuais inteiros na ordem recebida, cuja soma é 100 quando há votos; vetor de zeros quando o total é zero.
-
-#### plural
-Escolhe a forma singular ou plural conforme a quantidade. Visibilidade: módulo.
-
-##### Entrada
-- `value: number`, quantidade que determina o uso do rótulo singular ou plural
-- `one: string`, texto para uma ocorrência
-- `many: string`, texto para várias ocorrências
-
-##### Retorno
-- `string`: Quantidade seguida do rótulo singular quando vale 1, ou do rótulo plural nos demais casos.
-
-#### resultTitle
-Escolhe o título do resultado da votação. Visibilidade: público.
-
-##### Entrada
-- `poll: Poll`, votação da reunião
-
-##### Retorno
-- `string`: Título com placar de aprovação ou rejeição e abstenções, ou Empate/Sem votos conforme o resultado.
-
-#### resultShort
-Monta o resumo curto do resultado da votação. Visibilidade: público.
-
-##### Entrada
-- `poll: Poll`, votação da reunião
-
-##### Retorno
-- `string`: Resumo do resultado; no empate inclui o placar igual das duas opções.
-
-#### resultDetail
-Monta a explicação detalhada da contagem e do resultado da votação. Visibilidade: público.
-
-##### Entrada
-- `poll: Poll`, votação da reunião
-
-##### Retorno
-- `string`: Frase com votos sim, não e abstenções; explica ausência de vencedor no empate ou ausência de votos.
-
-#### record
-Confere se o valor recebido é um objeto não nulo e não é uma lista. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `value is Record<string, unknown>`: True quando o valor é um objeto não nulo e não é vetor; false caso contrário.
-
-#### positive
-Confere se o valor recebido é um identificador inteiro positivo. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `boolean`: True quando o valor é um número inteiro seguro maior que zero; false caso contrário.
-
-#### textOrNull
-Confere um campo textual que também pode estar ausente. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `string | null`: A string recebida, incluindo texto vazio, ou null para valores de outros tipos.
-
-#### countOrNull
-Confere uma contagem numérica ou a ausência permitida do valor. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor ainda sem tipo confiável, que será validado ou normalizado segundo o contrato de saída desta função
-
-##### Retorno
-- `number | null`: O número recebido quando é inteiro seguro não negativo; null para qualquer outro valor.
-
-#### isChoice
-Confere se o voto recebido é Sim, Não ou Abstenção. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, valor da escolha de voto recebido da API, a conferir como YES, NO ou ABSTAIN
-
-##### Retorno
-- `value is VoteChoice`: True somente para YES, NO ou ABSTAIN; false para qualquer outra entrada.
-
-#### readVote
-Valida a representação de um voto recebido da API. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, voto individual recebido na consulta da votação
-
-##### Retorno
-- `PollVote | null`: Voto normalizado com pessoa, escolha, justificativa e instante, ou null quando os campos essenciais são inválidos.
-
-#### readPoll
-Valida uma votação, seus contadores, resultado e permissões. Visibilidade: módulo.
-
-##### Entrada
-- `value: unknown`, item de votação recebido da API
-
-##### Retorno
-- `Poll`: Votação normalizada com pergunta, encerramento, permissões, voto do usuário e resultados visíveis; lança erro para id/pergunta inválidos.
-
-#### readPolls
-Valida a lista de votações recebida da API. Visibilidade: público.
-
-##### Entrada
-- `data: unknown`, corpo da resposta com as votações da reunião
-
-##### Retorno
-- `Poll[]`: Vetor de votações convertido por readPoll; lança erro se a resposta não for um vetor ou alguma votação for inválida.
-
-## helpTopics
-Texto do manual: os 23 tópicos (HELP_TOPICS), os nomes e as descrições dos cinco perfis (PROFILE_LABELS e PROFILE_HINTS) e a busca por início de palavra, sem acentos (searchTopics); a mesma fonte gera o Doc/06.
-
-Camada: Aplicativo (utilitário). Arquivo: `utils/helpTopics.ts`.
-
-### Atributos
-
-|Nome|Tipo|Descrição|
-|--|--|--|
-|`PROFILE_LABELS`|`Record<HelpProfile, string>`|Nomes dos perfis usados no manual de utilização.|
-|`PROFILE_HINTS`|`Record<HelpProfile, string>`|Explicações de quem pertence a cada perfil do manual.|
-|`HELP_TOPICS`|`HelpTopic[]`|Conteúdo dos tópicos da Ajuda, com passos, avisos e referências relacionadas.|
-
-### Métodos
-
-#### fold
-Normaliza o texto da Ajuda para busca sem diferenciar acentos e maiúsculas. Visibilidade: módulo.
-
-##### Entrada
-- `text: string`, trecho do manual ou consulta digitada a preparar para busca
-
-##### Retorno
-- `string`: Texto preparado para busca, sem acentos nem distinção de maiúsculas e minúsculas.
-
-#### searchTopics
-Pesquisa título, resumo, passos e destaque dos tópicos do manual. Visibilidade: público.
-
-##### Entrada
-- `query: string`, texto usado na pesquisa
-
-##### Retorno
-- `HelpTopic[]`: Tópicos do manual que atendem à consulta de busca na ordem definida pela fonte da ajuda.
+Fonte: próprio autor
+
+**Figura 15 – Diagrama de classes da API: conta de usuário (RF01, RF02, RF14 a RF18 e RF50)**
+
+![Diagrama de classes da API: conta de usuário (RF01, RF02, RF14 a RF18 e RF50)](imagens/Diagrama_Classes_API_Conta.png)
+
+Fonte: próprio autor
+
+**Figura 16 – Diagrama de classes da API: organização (RF03 a RF07)**
+
+![Diagrama de classes da API: organização (RF03 a RF07)](imagens/Diagrama_Classes_API_Organizacao.png)
+
+Fonte: próprio autor
+
+**Figura 17 – Diagrama de classes da API: comissão (RF09 a RF13 e RF24)**
+
+![Diagrama de classes da API: comissão (RF09 a RF13 e RF24)](imagens/Diagrama_Classes_API_Comissao.png)
+
+Fonte: próprio autor
+
+**Figura 18 – Diagrama de classes da API: administração do sistema (RF08 e RF19 a RF23)**
+
+![Diagrama de classes da API: administração do sistema (RF08 e RF19 a RF23)](imagens/Diagrama_Classes_API_Administracao.png)
+
+Fonte: próprio autor
+
+**Figura 19 – Diagrama de classes da API: reuniões e presença (RF25 a RF35 e RF49)**
+
+![Diagrama de classes da API: reuniões e presença (RF25 a RF35 e RF49)](imagens/Diagrama_Classes_API_Reunioes.png)
+
+Fonte: próprio autor
+
+**Figura 20 – Diagrama de classes da API: ata, votação e relatório individual (RF37 a RF47)**
+
+![Diagrama de classes da API: ata, votação e relatório individual (RF37 a RF47)](imagens/Diagrama_Classes_API_AtaVotacao.png)
+
+Fonte: próprio autor
+
+**Aplicativo (SpotMeetApp).** O aplicativo é escrito em TypeScript com componentes funcionais; no diagrama, telas, componentes, contextos, hooks e módulos de estilos são unidades lógicas identificadas pelo estereótipo correspondente, não classes persistentes. A Figura 21 mostra as telas e as unidades específicas que elas importam, com a assinatura da operação de entrada e os estados e referências locais. As propriedades recebidas ficam nos parâmetros da operação, e sua estrutura é detalhada nas fichas. Dependências compartilhadas, como `AuthContext`, `ThemeContext` e componentes de formulário e aviso, foram omitidas deste recorte; cada tela usa somente as que declara em seus imports, descritos nas fichas. O arquivo raiz `App.tsx` monta os contextos, os hosts de avisos e a navegação por abas.
+
+**Figura 21 – Diagrama de classes do aplicativo: telas e dependências específicas**
+
+![Diagrama de classes do aplicativo: telas e dependências específicas](imagens/Diagrama_Classes_App.png)
+
+Fonte: próprio autor
+
+# Dicionário de classes
+
+O índice identifica cada classe ou unidade TypeScript, sua camada, seu arquivo e sua responsabilidade. As fichas que o seguem detalham atributos e tipos, métodos ou funções, parâmetros de entrada e tipos de saída lidos do código. Os tipos internos ficam na ficha de quem os declara. Classes de bibliotecas usadas nas sequências são identificadas separadamente: não são implementadas pelo SpotMeet.
+
+| Classe | Camada | Arquivo | O que representa |
+|---|---|---|---|
+| [`AdminControlsScreen`](Classe-AdminControlsScreen) | Aplicativo (tela) | [screens/admin/AdminControlsScreen.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/screens/admin/AdminControlsScreen.tsx#L1) | Aba "Controles": reinício de subsistema, reset total, troca da senha administrativa (RF14) e saída da sessão administrativa. |
+| [`AdminMonitoringReportsScreen`](Classe-AdminMonitoringReportsScreen) | Aplicativo (tela) | [screens/admin/AdminMonitoringReportsScreen.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/screens/admin/AdminMonitoringReportsScreen.tsx#L1) | Aba "Monitoramento": estado geral, cartões dos subsistemas, janelas de detalhes, totais e atividades recentes. |
+| [`AdminOrganizationsScreen`](Classe-AdminOrganizationsScreen) | Aplicativo (tela) | [screens/admin/AdminOrganizationsScreen.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/screens/admin/AdminOrganizationsScreen.tsx#L1) | Tela do administrador (abas "Aprovações" e "Organizações"): lista, busca, filtros, detalhes, aprovação, recusa, bloqueio e transferência de liderança. |
+| [`AuthScreen`](Classe-AuthScreen) | Aplicativo (tela) | [screens/AuthScreen.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/screens/AuthScreen.tsx#L1) | Tela de acesso com e-mail e senha, login Google no APK Android, cadastro, confirmação do e-mail e recuperação de conta; valida os formulários e inicia a sessão. |
+| [`MeetingsScreen`](Classe-MeetingsScreen) | Aplicativo (tela) | [screens/MeetingsScreen.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/screens/MeetingsScreen.tsx#L1) | Aba "Reuniões": lista com "Acontecendo agora", filtros e convites para responder; detalhe da reunião em abas ("Detalhes", "Presença", "Votações" e "Ata"), com o voltar de cada página para a sua aba; encerramento, cancelamento com motivo, envio e download do anexo e lista de presença; envia as requisições de escrita uma de cada vez |
+| [`OrganizationScreen`](Classe-OrganizationScreen) | Aplicativo (tela) | [screens/OrganizationScreen.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/screens/OrganizationScreen.tsx#L1) | Tela "Organização": lista as organizações do usuário, mostra as páginas "Comissões", "Membros", "Solicitações" e "Convites", as folhas "Nova comissão" e "Editar comissão" e as janelas "Convidar para <comissão>" e "Comissões do integrante"; envia as requisições (mutate, loadDetails, loadInvitations, loadMemberLinks) e exibe os avisos. |
+| [`SettingsScreen`](Classe-SettingsScreen) | Aplicativo (tela) | [screens/SettingsScreen.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/screens/SettingsScreen.tsx#L1) | Aba "Ajustes" do usuário com perfil USER, aberta num menu com as páginas Perfil (dados pessoais, tema e a folha de duas etapas da troca de e-mail), Segurança (troca de senha, com a senha atual ou com o código enviado ao e-mail da conta, biometria e exclusão da própria conta com a palavra EXCLUIR), Meu Relatório de Reuniões e Ajuda (só os tópicos dos papéis da pessoa: presidente de comissão e líder da organização), e com o grupo Status de Presença (Presente, Ausente e Ocupado, salvos no toque). |
+| [`AdminSheet`](Classe-AdminSheet) | Aplicativo (componente) | [components/admin/AdminUi.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/admin/AdminUi.tsx#L72) | Folha inferior usada para os detalhes, para o motivo de recusa e de bloqueio e para a escolha do novo dono. |
+| [`AdminUi`](Classe-AdminUi) | Aplicativo (componente) | [components/admin/AdminUi.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/admin/AdminUi.tsx#L1) | Componentes visuais do painel (cabeçalho com o botão de Ajuda e, nas telas que atualizam, o de atualizar; cartão, janela inferior, selo de estado, métrica) e a janela "Ajuda" do administrador, só com a parte dele (RF48). |
+| [`App`](Classe-App) | Aplicativo (componente) | [App.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/App.tsx#L1) | Componente raiz: resolve o endereço do servidor antes de montar a navegação, escolhe as abas do administrador (Aprovações, Organizações, Monitoramento e Controles) ou do usuário comum e exibe a tela de login. |
+| [`AppStatusBar`](Classe-AppStatusBar) | Aplicativo (componente) | [components/ui/AppStatusBar.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/ui/AppStatusBar.tsx#L1) | Barra de status do celular, com ícones claros na tela de login e no tema escuro e escuros no tema claro. |
+| [`AppUpdateNotice`](Classe-AppUpdateNotice) | Aplicativo (componente) | [components/ui/AppUpdateNotice.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/ui/AppUpdateNotice.tsx#L1) | Janela "Nova versão disponível", com os botões "Atualizar" e "Agora não". |
+| [`AttendanceListView`](Classe-AttendanceListView) | Aplicativo (componente) | [components/meetings/AttendanceListView.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/AttendanceListView.tsx#L1) | Exibição da lista de presença gerada |
+| [`AttendanceReport`](Classe-AttendanceReport) | Aplicativo (componente) | [components/settings/AttendanceReport.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/settings/AttendanceReport.tsx#L1) | Página "Meu Relatório" de Ajustes: cartão "Onde você participa", totais, filtros de período, de organização e de comissão, período personalizado, reuniões agrupadas por mês com o link para cada uma e mensagens de vazio e de erro |
+| [`AuthInputFocus`](Classe-AuthInputFocus) | Aplicativo (componente) | [components/auth/AuthInputFocus.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/auth/AuthInputFocus.ts#L1) | Contextos das telas de acesso: rolagem até o campo em foco (useAuthInputFocus) e indicação de layout compacto (useAuthCompactLayout). |
+| [`AuthLayout`](Classe-AuthLayout-Aplicativo-componente) | Aplicativo (componente) | [components/auth/AuthLayout.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/auth/AuthLayout.tsx#L1) | Moldura das telas de acesso: faixa com a marca, título, subtítulo, cartão do formulário, indicador de etapa e botão de voltar; compacta o layout quando o teclado abre. |
+| [`BiometricGate`](Classe-BiometricGate) | Aplicativo (componente) | [components/auth/BiometricGate.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/auth/BiometricGate.tsx#L1) | Mostra a tela "SpotMeet bloqueado" numa janela por cima do aplicativo, sem desmontar as telas abertas depois do primeiro desbloqueio da sessão (descartadas só se a sessão muda durante o bloqueio); pede a digital ao aparecer, oferece os botões "Desbloquear" e "Usar a senha do aparelho", o link "Sair desta conta" com confirmação e o pedido "Deseja habilitar a biometria?"; o voltar do Android na tela de bloqueio fecha o aplicativo. |
+| [`BiometricSettings`](Classe-BiometricSettings) | Aplicativo (componente) | [components/auth/BiometricSettings.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/auth/BiometricSettings.tsx#L1) | Cartão "Bloqueio biométrico" de Ajustes: chave habilitar e desabilitar e escolha do prazo |
+| [`ConfirmationHost`](Classe-ConfirmationHost) | Aplicativo (componente) | [components/ui/ConfirmationHost.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/ui/ConfirmationHost.tsx#L1) | Janela de confirmação (botão "Cancelar" e o botão da ação) de exclusões, transferências, aprovações, recusas e bloqueios. |
+| [`DateTimeField`](Classe-DateTimeField) | Aplicativo (componente) | [components/meetings/DateTimeField.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/DateTimeField.tsx#L1) | Campo de data ou hora que abre o seletor do celular; também exporta o PickerField, campo que abre uma escolha |
+| [`FormButton`](Classe-FormButton) | Aplicativo (componente) | [components/forms/FormButton.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/forms/FormButton.tsx#L1) | Botão dos formulários ("Criar organização", "Salvar alterações", "Cancelar") com indicação de envio. |
+| [`FormField`](Classe-FormField) | Aplicativo (componente) | [components/forms/FormField.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/forms/FormField.tsx#L1) | Campo de formulário com rótulo, marca de obrigatório, prefixo "#" e mensagem de erro. |
+| [`FormScrollView`](Classe-FormScrollView) | Aplicativo (componente) | [components/forms/FormScrollView.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/forms/FormScrollView.tsx#L1) | Área rolável dos formulários que acompanha o teclado, rola até o campo em foco e mantém o rodapé com os botões. |
+| [`FrequencySheet`](Classe-FrequencySheet) | Aplicativo (componente) | [components/meetings/FrequencySheet.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/FrequencySheet.tsx#L1) | Folhas "Frequência" e "Personalizar frequência", com o resumo da regra |
+| [`HelpCenter`](Classe-HelpCenter) | Aplicativo (componente) | [components/settings/HelpCenter.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/settings/HelpCenter.tsx#L1) | Página "Ajuda" de Ajustes e janela "Ajuda" do administrador: campo de busca, cartões dos perfis que a pessoa vê com os seus tópicos, aviso de carregando e de sem conexão, resultados da busca e página do tópico com passo a passo, destaque e "Veja também"; só texto, sem imagens |
+| [`InviteesSheet`](Classe-InviteesSheet) | Aplicativo (componente) | [components/meetings/InviteesSheet.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/InviteesSheet.tsx#L1) | Folha "Convidados": busca, "Selecionar todos", foto ou iniciais e caixa de seleção |
+| [`MeetingAttendancePanel`](Classe-MeetingAttendancePanel) | Aplicativo (componente) | [components/meetings/MeetingAttendancePanel.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/MeetingAttendancePanel.tsx#L1) | Cartão "Presença", na aba "Presença" (também no cartão de "Acontecendo agora"): registrar entrada e saída, em massa, e gerar ou abrir a lista |
+| [`MeetingForm`](Classe-MeetingForm) | Aplicativo (componente) | [components/meetings/MeetingForm.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/MeetingForm.tsx#L1) | Formulário de agendar e editar reunião: datas e horas, dia inteiro, frequência, modalidade, anexo, prioridade e convidados, com validação |
+| [`MeetingInvitationActions`](Classe-MeetingInvitationActions) | Aplicativo (componente) | [components/meetings/MeetingInvitationActions.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/MeetingInvitationActions.tsx#L1) | Cartão "Seu convite", na aba "Detalhes": aceitar ou recusar com comentário; na série, a resposta vale para a data |
+| [`MeetingParts`](Classe-MeetingParts) | Aplicativo (componente) | [components/meetings/MeetingParts.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/MeetingParts.tsx#L1) | Cabeçalho com a data, o título e o horário da reunião (MeetingHeader) e grade de pessoas com foto ou iniciais (PeopleGrid), usados nas páginas da ata e da votação |
+| [`MeetingPolls`](Classe-MeetingPolls) | Aplicativo (componente) | [components/meetings/MeetingPolls.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/MeetingPolls.tsx#L1) | Cartão "Votações" da aba de mesmo nome e páginas "Abrir votação" e "Votação": abrir com as opções (secreta, troca de voto e resultado parcial), votar e trocar o voto com confirmação, contagem do presidente, resultado parcial, encerrar e resultado; informa à tela o número de votações pendentes |
+| [`meetingStyles`](Classe-meetingStyles) | Aplicativo (componente) | [components/meetings/meetingStyles.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/meetingStyles.tsx#L1) | Estilos compartilhados das telas de reunião conforme o tema (useMeetingStyles) e os componentes MeetingBadge (selo colorido) e MeetingAction (botão de ação). |
+| [`MinutesSection`](Classe-MinutesSection) | Aplicativo (componente) | [components/meetings/MinutesSection.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/MinutesSection.tsx#L1) | Cartão "Ata" da aba de mesmo nome, que só existe na reunião encerrada, e páginas "Escrever ata" (ou "Corrigir ata"), "Ata da reunião", "Reprovar ata", "Aprovação da ata" e "Versões anteriores": escrever, escolher a regra do empate, salvar rascunho, enviar e reenviar, aprovar e reprovar (o presidente também), acompanhar com o horário de cada resposta, encerrar a aprovação e consultar as versões reprovadas |
+| [`OtpInput`](Classe-OtpInput) | Aplicativo (componente) | [components/forms/OtpInput.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/forms/OtpInput.tsx#L1) | Campo de seis casas numéricas do código de confirmação. |
+| [`PasswordInput`](Classe-PasswordInput) | Aplicativo (componente) | [components/forms/PasswordInput.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/forms/PasswordInput.tsx#L1) | Campo de senha com o botão de olho para mostrar ou ocultar o texto digitado. |
+| [`PasswordRules`](Classe-PasswordRules) | Aplicativo (componente) | [components/forms/PasswordRules.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/forms/PasswordRules.tsx#L1) | Lista de regras da senha mostrada no cadastro. |
+| [`PdfButton`](Classe-PdfButton) | Aplicativo (componente) | [components/ui/PdfButton.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/ui/PdfButton.tsx#L1) | Botão que gera um PDF a partir de uma página em HTML e abre a janela do aparelho para salvar ou enviar o arquivo, com o indicador de carregamento e a mensagem de erro |
+| [`PresidentSheet`](Classe-PresidentSheet) | Aplicativo (componente) | [components/meetings/PresidentSheet.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/meetings/PresidentSheet.tsx#L1) | Folha para designar o presidente da comissão |
+| [`ProfilePhotoEditor`](Classe-ProfilePhotoEditor) | Aplicativo (componente) | [components/profile/ProfilePhotoEditor.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/profile/ProfilePhotoEditor.tsx#L1) | Exibe a foto ou o avatar e as ações Galeria, Câmera, Salvar foto, Cancelar foto e Remover foto na página Perfil; a foto tem 120 pixels e diminui ao rolar a página. |
+| [`ServerSettings`](Classe-ServerSettings) | Aplicativo (componente) | [components/auth/ServerSettings.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/auth/ServerSettings.tsx#L1) | Rodapé da tela de login que mostra o servidor em uso e permite informar o IP, procurar na rede ou voltar ao automático. |
+| [`SessionGuard`](Classe-SessionGuard) | Aplicativo (componente) | [components/auth/SessionGuard.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/auth/SessionGuard.tsx#L1) | Encerra a sessão local ao receber 401 de rota protegida e consulta GET /api/users/me a cada 15 segundos em primeiro plano. |
+| [`SessionNavigation`](Classe-SessionNavigation) | Aplicativo (componente) | [components/auth/SessionNavigation.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/auth/SessionNavigation.tsx#L1) | Envolve a navegação com o bloqueio biométrico e guarda a tela aberta enquanto a sessão, o usuário e o servidor forem os mesmos. |
+| [`ToastHost`](Classe-ToastHost) | Aplicativo (componente) | [components/ui/ToastHost.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/ui/ToastHost.tsx#L1) | Exibe os avisos no topo da tela, com cor e ícone por tipo (sucesso, erro, alerta e informação), e os esconde depois de alguns segundos ou quando a pessoa toca no aviso ou o arrasta para cima ou para o lado. |
+| [`UserAvatar`](Classe-UserAvatar) | Aplicativo (componente) | [components/profile/UserAvatar.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/components/profile/UserAvatar.tsx#L1) | Bolinha de pessoa nas listas e no cartão do menu de Ajustes: mostra as iniciais (initials) e, quando a pessoa tem foto, a imagem lida de /api/users/{userId}/photo, guardada por 1 minuto (forgetUserPhoto descarta a cópia). |
+| [`AuthContext`](Classe-AuthContext) | Aplicativo (contexto) | [context/AuthContext.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/context/AuthContext.tsx#L1) | Guarda a sessão em memória (token, perfil, nome, e-mail, userId) e avisa os interessados em signIn, signOut e update. |
+| [`BiometricContext`](Classe-BiometricContext) | Aplicativo (contexto) | [context/BiometricContext.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/context/BiometricContext.tsx#L1) | Estado e operações do bloqueio biométrico: habilitar, desabilitar, definir o prazo, desbloquear, confirmar a sessão no servidor, religar depois da troca de senha e não bloquear nas telas do sistema abertas para a foto |
+| [`ProfilePhotoContext`](Classe-ProfilePhotoContext) | Aplicativo (contexto) | [context/ProfilePhotoContext.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/context/ProfilePhotoContext.tsx#L1) | ProfilePhotoProvider: estado da foto e operações refresh, select, save, remove e discard contra /api/users/me/photo. |
+| [`ThemeContext`](Classe-ThemeContext) | Aplicativo (contexto) | [context/ThemeContext.tsx](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/context/ThemeContext.tsx#L1) | ThemeProvider: tema atual, cores, setTheme (prévia local) e loadThemeFromProfile. |
+| [`useAdminOperation`](Classe-useAdminOperation) | Aplicativo (hook) | [hooks/useAdminOperation.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/hooks/useAdminOperation.ts#L1) | Hook que envia as operações administrativas de escrita (reinício e reset), com trava contra toques repetidos e descarte de respostas de sessão antiga. |
+| [`useAppUpdate`](Classe-useAppUpdate) | Aplicativo (hook) | [hooks/useAppUpdate.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/hooks/useAppUpdate.ts#L1) | Hook que consulta GET /api/app/android-release, valida a resposta (com appUpdate.ts) e abre a página da build no Expo. |
+| [`useLiveSync`](Classe-useLiveSync) | Aplicativo (hook) | [hooks/useLiveSync.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/hooks/useLiveSync.ts#L1) | Repete a leitura das listas a cada 15 segundos e ao receber eventos do syncBus, pausada durante edição e gravação. |
+| [`usePendingInvitations`](Classe-usePendingInvitations) | Aplicativo (hook) | [hooks/usePendingInvitations.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/hooks/usePendingInvitations.ts#L1) | Consulta a quantidade de convites de reunião sem resposta para o selo da aba Reuniões. |
+| [`useRefreshRequest`](Classe-useRefreshRequest) | Aplicativo (hook) | [hooks/useRefreshRequest.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/hooks/useRefreshRequest.ts#L1) | Hook que serializa as leituras do painel, com limite de 15 segundos e cancelamento ao perder o foco. |
+| [`api`](Classe-api) | Aplicativo (configuração) | [config/api.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/config/api.ts#L1) | Resolve e guarda o endereço da API (loadPersistedApiHost, needsDiscovery, setApiHost, setDiscoveredHost) e expõe API_BASE_URL. |
+| [`discovery`](Classe-discovery) | Aplicativo (configuração) | [config/discovery.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/config/discovery.ts#L1) | Procura o servidor na sub-rede /24 do aparelho por GET /actuator/info (discoverBackendHost, isSpotMeetBackend, clearDiscoveryCache). |
+| [`adminData`](Classe-adminData) | Aplicativo (utilitário) | [utils/adminData.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/adminData.ts#L1) | Validação das respostas do painel (parseStatus, parseReport, parseDetails), formatação dos valores, texto dos erros HTTP e rótulos em português das ações de auditoria. |
+| [`alerts`](Classe-alerts) | Aplicativo (utilitário) | [utils/alerts.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/alerts.ts#L1) | Mostra os avisos (toast) e os diálogos de confirmação do aplicativo. |
+| [`apiRequest`](Classe-apiRequest) | Aplicativo (utilitário) | [utils/apiRequest.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/apiRequest.ts#L1) | Chamada autenticada ao servidor que devolve o corpo lido ou a mensagem de erro a exibir; usada pelo relatório, pela ata e pela votação |
+| [`appUpdate`](Classe-appUpdate) | Aplicativo (utilitário) | [utils/appUpdate.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/appUpdate.ts#L1) | Regras de comparação da versão instalada com a anunciada e de validação da página da build no Expo. |
+| [`authLayout`](Classe-authLayout-Aplicativo-utilitário) | Aplicativo (utilitário) | [utils/authLayout.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/authLayout.ts#L1) | Cálculos das telas de acesso: altura da marca e modo compacto conforme a altura útil da tela e o tamanho da fonte, e quando a tela precisa rolar. |
+| [`biometricSession`](Classe-biometricSession) | Aplicativo (utilitário) | [utils/biometricSession.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/biometricSession.ts#L1) | Disponibilidade da biometria, confirmação do aparelho, leitura, gravação e remoção da sessão guardada (armazenamento seguro e local) e da preferência mantida entre a troca de senha e o próximo login |
+| [`confirmation`](Classe-confirmation) | Aplicativo (utilitário) | [utils/confirmation.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/confirmation.ts#L1) | Registra a janela de confirmação (registerConfirmationHost) e envia a ela os pedidos de confirmação (requestConfirmation). |
+| [`googleSignIn`](Classe-googleSignIn-Aplicativo-utilitário) | Aplicativo (utilitário) | [utils/googleSignIn.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/googleSignIn.ts#L1) | Consulta a disponibilidade do Google e faz o login nativo do Android antes de solicitar a sessão ao servidor. |
+| [`helpTopics`](Classe-helpTopics) | Aplicativo (utilitário) | [utils/helpTopics.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/helpTopics.ts#L1) | Texto do manual: os 32 tópicos (HELP_TOPICS), os nomes e as descrições das seis partes, os cinco perfis e Problemas e soluções (PROFILE_LABELS e PROFILE_HINTS), os papéis de quem lê (HelpAccess, helpAccessFrom), o filtro por papel (canSeeTopic, visibleTopics e relatedTopics) e a busca por início de palavra, sem acentos (searchTopics); a mesma fonte gera o Doc/06 |
+| [`leaveGuard`](Classe-leaveGuard) | Aplicativo (utilitário) | [utils/leaveGuard.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/leaveGuard.ts#L1) | Permite à tela aberta segurar a troca de aba para perguntar sobre alterações não salvas (setLeaveGuard e interceptLeave). |
+| [`meetingLinks`](Classe-meetingLinks) | Aplicativo (utilitário) | [utils/meetingLinks.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/meetingLinks.ts#L1) | Leitura do endereço spotmeet://reunioes/{id} que abre uma reunião a partir do e-mail, e abertura de uma reunião na aba "Reuniões", também usada pelo relatório (RF47) |
+| [`meetings`](Classe-meetings) | Aplicativo (utilitário) | [utils/meetings.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/meetings.ts#L1) | Tipos, rótulos, datas em português, texto da frequência, validação de link e leitura das respostas da API |
+| [`meetingTabs`](Classe-meetingTabs) | Aplicativo (utilitário) | [utils/meetingTabs.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/meetingTabs.ts#L1) | Abas da reunião aberta ("Detalhes", "Presença", "Votações" e "Ata") conforme a situação da reunião, aba a que volta cada página da reunião e número da aba "Ata" quando a ata espera a pessoa |
+| [`minutes`](Classe-minutes) | Aplicativo (utilitário) | [utils/minutes.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/minutes.ts#L1) | Tipos e rótulos da ata, limites dos campos, textos da contagem, do resultado e da regra do empate, datas no formato da ata e leitura conferida da resposta da API, com as versões reprovadas |
+| [`moderation`](Classe-moderation) | Aplicativo (utilitário) | [utils/moderation.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/moderation.ts#L1) | Valida o motivo de recusa e de bloqueio (validateModerationReason: 3 a 500 caracteres, sem caracteres de controle). |
+| [`organizationForms`](Classe-organizationForms) | Aplicativo (utilitário) | [utils/organizationForms.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/organizationForms.ts#L1) | Normaliza e valida nome e chave de organização (validateOrganizationName, validateAccessKey, normalizeAccessKey) e filtra por busca (matchesSearch). |
+| [`pdfExport`](Classe-pdfExport) | Aplicativo (utilitário) | [utils/pdfExport.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/pdfExport.ts#L1) | Gera o arquivo PDF em tamanho A4 com a biblioteca expo-print, dá a ele o nome que a pessoa vê e o entrega à janela de compartilhamento do expo-sharing; no navegador, abre a janela de impressão |
+| [`pdfPages`](Classe-pdfPages) | Aplicativo (utilitário) | [utils/pdfPages.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/pdfPages.ts#L1) | Páginas em HTML dos PDFs do aplicativo: as votações da reunião (pollsPdf) e o manual de utilização (manualPdf), com o mesmo conteúdo que a pessoa vê na tela |
+| [`polls`](Classe-polls) | Aplicativo (utilitário) | [utils/polls.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/polls.ts#L1) | Tipos da votação, rótulos Sim, Não e Abstenção, limites dos campos, porcentagens pelo maior resto, textos do resultado, contagem das votações pendentes e leitura das respostas da API |
+| [`profilePhotoData`](Classe-profilePhotoData) | Aplicativo (utilitário) | [utils/profilePhotoData.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/profilePhotoData.ts#L1) | Valida a resposta da foto de perfil (parseProfilePhoto): conta, versão e imagem JPEG em Base64 de até 1 MB. |
+| [`profilePhotoPicker`](Classe-profilePhotoPicker) | Aplicativo (utilitário) | [utils/profilePhotoPicker.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/profilePhotoPicker.ts#L1) | pickProfilePhoto: abre a Galeria ou a Câmera e prepara o JPEG quadrado de até 512 pixels. |
+| [`report`](Classe-report) | Aplicativo (utilitário) | [utils/report.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/report.ts#L1) | Tipos e rótulos do relatório (períodos e papéis), datas de cada período, formatação do tempo ("58 min" ou "7 h 58 min") e leitura da resposta da API |
+| [`sessionFetch`](Classe-sessionFetch) | Aplicativo (utilitário) | [utils/sessionFetch.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/sessionFetch.ts#L1) | Substitui o fetch global para detectar respostas 401 das rotas protegidas e chamar a rotina de sessão expirada. |
+| [`syncBus`](Classe-syncBus) | Aplicativo (utilitário) | [utils/syncBus.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/syncBus.ts#L1) | Barramento de eventos do próprio aparelho (ORGANIZATIONS_MUTATED, MEMBERS_MUTATED, ADMIN_ORGS_MUTATED e outros) que dispara a releitura das telas. |
+| [`toast`](Classe-toast) | Aplicativo (utilitário) | [utils/toast.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/toast.ts#L1) | Tipos de aviso e funções que pedem ao ToastHost para mostrar ou esconder um aviso, inclusive fora dos componentes. |
+| [`validators`](Classe-validators) | Aplicativo (utilitário) | [utils/validators.ts](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/SpotMeetApp/src/utils/validators.ts#L1) | PASSWORD_REGEX, isValidEmail e normalizeEmail, isValidOtp e normalizeOtp, isValidName e normalizeName. |
+| [`AdminController`](Classe-AdminController) | API (controller) | [controller/AdminController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/AdminController.java#L17) | Rotas administrativas (/api/admin/organizations/**, /api/admin/reports e /api/admin/system/**): consulta, aprovação, recusa e bloqueio de organizações, status e detalhes dos subsistemas, relatórios com máscara LGPD, reinício de subsistema e reset total; exige ADMIN ou SYSADMIN e converte exceções em códigos HTTP. |
+| [`AppReleaseController`](Classe-AppReleaseController) | API (controller) | [controller/AppReleaseController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/AppReleaseController.java#L12) | Rota pública GET /api/app/android-release, que responde 200 com a versão anunciada ou 204. |
+| [`AttendanceListController`](Classe-AttendanceListController) | API (controller) | [controller/AttendanceListController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/AttendanceListController.java#L11) | Rotas de gerar e consultar a lista de presença |
+| [`AttendanceReportController`](Classe-AttendanceReportController) | API (controller) | [controller/AttendanceReportController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/AttendanceReportController.java#L16) | Rota GET /api/users/me/report, com o usuário tirado do token |
+| [`AuthController`](Classe-AuthController) | API (controller) | [controller/AuthController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/AuthController.java#L40) | Rotas públicas de autenticação: cadastro, e-mail e senha, configuração e acesso Google, confirmação e reenvio de código e recuperação de conta; emite a sessão JWT e converte falhas. |
+| [`CommitteeController`](Classe-CommitteeController) | API (controller) | [controller/CommitteeController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/CommitteeController.java#L25) | Recebe as requisições das rotas de comissão, obtém o e-mail do token e chama o CommitteeService, devolvendo 200 ou 201. |
+| [`MeetingAttendanceController`](Classe-MeetingAttendanceController) | API (controller) | [controller/MeetingAttendanceController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MeetingAttendanceController.java#L13) | Rotas de entrada, saída, registro em massa e correção de presença |
+| [`MeetingController`](Classe-MeetingController) | API (controller) | [controller/MeetingController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MeetingController.java#L21) | Rotas de agendar, editar, encerrar, cancelar e consultar reuniões e de contar os convites sem resposta |
+| [`MeetingFileController`](Classe-MeetingFileController) | API (controller) | [controller/MeetingFileController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MeetingFileController.java#L24) | Rotas de enviar e baixar o anexo da pauta |
+| [`MeetingInvitationController`](Classe-MeetingInvitationController) | API (controller) | [controller/MeetingInvitationController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MeetingInvitationController.java#L13) | Rota de resposta ao convite |
+| [`MeetingLinkController`](Classe-MeetingLinkController) | API (controller) | [controller/MeetingLinkController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MeetingLinkController.java#L15) | Página pública dos e-mails que abre a reunião no aplicativo |
+| [`MeetingMinutesController`](Classe-MeetingMinutesController) | API (controller) | [controller/MeetingMinutesController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MeetingMinutesController.java#L16) | Rotas de consultar a ata, salvar o rascunho, enviar ou reenviar, responder e encerrar a aprovação |
+| [`MeetingPollController`](Classe-MeetingPollController) | API (controller) | [controller/MeetingPollController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MeetingPollController.java#L19) | Rotas de consultar, abrir, votar e encerrar as votações da reunião; todas respondem com a lista das votações |
+| [`MembershipController`](Classe-MembershipController) | API (controller) | [controller/MembershipController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/MembershipController.java#L25) | Rotas de solicitações de acesso, listagem de membros, promoção, rebaixamento e revogação. |
+| [`OrganizationController`](Classe-OrganizationController) | API (controller) | [controller/OrganizationController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/OrganizationController.java#L20) | Rotas /api/organizations: criar, listar as minhas, editar, excluir e reenviar para avaliação; obtém o e-mail do usuário do token e converte parte das exceções em HTTP 409. |
+| [`OrganizationInvitationController`](Classe-OrganizationInvitationController) | API (controller) | [controller/OrganizationInvitationController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/OrganizationInvitationController.java#L15) | Rotas de convite de organização: enviar, listar os do usuário e responder. |
+| [`OrganizationLeadershipController`](Classe-OrganizationLeadershipController) | API (controller) | [controller/OrganizationLeadershipController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/OrganizationLeadershipController.java#L11) | Rota POST /api/organizations/{organizationId}/members/{userId}/make-owner; converte as exceções da transferência em 400, 403, 404, 409 e 500. |
+| [`ProfilePhotoController`](Classe-ProfilePhotoController) | API (controller) | [controller/ProfilePhotoController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/ProfilePhotoController.java#L17) | Rotas GET, PUT e DELETE /api/users/me/photo e GET /api/users/{userId}/photo (foto de outra pessoa, só leitura), com conversão dos erros da foto em HTTP. |
+| [`UserController`](Classe-UserController) | API (controller) | [controller/UserController.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/controller/UserController.java#L26) | Rotas da conta autenticada em /api/users/me: leitura e atualização do perfil e preferências (GET e PUT /me), exclusão da própria conta (DELETE /me), troca de senha (PUT /me/password) e troca de e-mail em duas etapas (/me/email-change/**). |
+| [`AccountDeletionService`](Classe-AccountDeletionService) | API (service) | [service/AccountDeletionService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/AccountDeletionService.java#L31) | Exclusão da conta pela própria pessoa: confere a palavra EXCLUIR, recusa o administrador do sistema e o dono de organização, apaga os pedidos, convites e convites de reunião pendentes e a foto, anonimiza a conta, revoga os tokens e grava a auditoria. |
+| [`AdminService`](Classe-AdminService) | API (service) | [service/AdminService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/AdminService.java#L55) | Regras administrativas das organizações: conferência do perfil, listagem com máscaras e contagens, aprovação, recusa, bloqueio, validação do motivo e auditoria. |
+| [`AppReleaseService`](Classe-AppReleaseService) | API (service) | [service/AppReleaseService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/AppReleaseService.java#L10) | Valida, na inicialização, as propriedades spotmeet.app.android.* e devolve a versão do APK anunciada. |
+| [`AttendanceListService`](Classe-AttendanceListService) | API (service) | [service/AttendanceListService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/AttendanceListService.java#L22) | Regras de geração e consulta da lista de presença |
+| [`AttendanceReportService`](Classe-AttendanceReportService) | API (service) | [service/AttendanceReportService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/AttendanceReportService.java#L41) | Regras do relatório: só reuniões com entrada registrada, período pelo dia de início (datas incluídas), filtros de organização e de comissão, tempo de saída menos entrada, acesso a cada reunião, organizações e comissões de que o usuário participa e recusa da data final antes da inicial |
+| [`CommitteeService`](Classe-CommitteeService) | API (service) | [service/CommitteeService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/CommitteeService.java#L38) | Regras de comissão: autorização do líder (requireOrganizationLeader), validação e unicidade do nome, estados do vínculo (convite, solicitação, ativo, recusado), contadores e auditoria. |
+| [`EmailDeliveryService`](Classe-EmailDeliveryService) | API (service) | [service/EmailDeliveryService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/EmailDeliveryService.java#L15) | Envia o e-mail (HTML com texto simples alternativo) em segundo plano pelo SMTP, ou registra o código no log quando o SMTP não está configurado. |
+| [`EmailService`](Classe-EmailService) | API (service) | [service/EmailService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/EmailService.java#L29) | Prepara os e-mails da conta, da organização, da comissão e das reuniões e agenda a entrega após o commit da transação. |
+| [`EmailTemplate`](Classe-EmailTemplate) | API (service) | [service/EmailTemplate.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/EmailTemplate.java#L12) | Monta a versão em HTML e a versão em texto simples de cada e-mail a partir dos mesmos blocos, com cabeçalho só com o nome SpotMeet e os valores escapados. |
+| [`GoogleKeysClient`](Classe-GoogleKeysClient) | API (service) | [service/GoogleKeysClient.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/GoogleKeysClient.java#L8) | Obtém as chaves públicas usadas para conferir a assinatura do token de identidade do Google. |
+| [`GoogleSignInService`](Classe-GoogleSignInService) | API (service) | [service/GoogleSignInService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/GoogleSignInService.java#L36) | Valida o token de identidade do Google e prepara a conta usada para iniciar a sessão do SpotMeet. |
+| [`MeetingAccess`](Classe-MeetingAccess) | API (service) | [service/MeetingAccess.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingAccess.java#L28) | Componente compartilhado: busca de usuário, comissão e reunião, verificação de papel (visualizador, integrante ativo, presidente), registro das saídas de quem ainda está presente, auditoria e invalidação da lista |
+| [`MeetingAttendanceService`](Classe-MeetingAttendanceService) | API (service) | [service/MeetingAttendanceService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingAttendanceService.java#L26) | Regras de entrada, saída, registro em massa e correção de presença |
+| [`MeetingFileService`](Classe-MeetingFileService) | API (service) | [service/MeetingFileService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingFileService.java#L29) | Conferência do tipo e do tamanho do anexo, gravação, download e limpeza dos arquivos sem uso |
+| [`MeetingInvitationService`](Classe-MeetingInvitationService) | API (service) | [service/MeetingInvitationService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingInvitationService.java#L23) | Regras da resposta ao convite |
+| [`MeetingMinutesService`](Classe-MeetingMinutesService) | API (service) | [service/MeetingMinutesService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingMinutesService.java#L37) | Regras da ata: só o presidente escreve, depois do fim da reunião; envio com o texto completo e alguém presente além do presidente; uma resposta por rodada, o presidente incluído; resultado pela maioria de quem respondeu e, no empate, pela regra escolhida no envio; reenvio que guarda a versão reprovada e apaga as respostas; e-mails e auditoria |
+| [`MeetingPollService`](Classe-MeetingPollService) | API (service) | [service/MeetingPollService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingPollService.java#L35) | Regras da votação: abertura só pelo presidente com a reunião em andamento e as opções escolhidas, voto de quem está presente, troca do voto quando permitida, encerramento pelo presidente e montagem da lista conforme o perfil e as opções |
+| [`MeetingRecurrence`](Classe-MeetingRecurrence) | API (service) | [service/MeetingRecurrence.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingRecurrence.java#L22) | Cálculo das datas de uma regra de repetição a partir da data escolhida |
+| [`MeetingService`](Classe-MeetingService) | API (service) | [service/MeetingService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingService.java#L44) | Regras de agendar (inclusive as séries), editar, encerrar, cancelar e consultar reuniões, escolha dos convidados, e-mails e criação das datas seguintes a cada hora |
+| [`MeetingText`](Classe-MeetingText) | API (service) | [service/MeetingText.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MeetingText.java#L22) | Textos da reunião em português para os e-mails (datas, horário, frequência, modalidade e tamanho do anexo) |
+| [`MembershipService`](Classe-MembershipService) | API (service) | [service/MembershipService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/MembershipService.java#L30) | Solicitação, aprovação e rejeição de acesso; promoção, rebaixamento, revogação e transferência de liderança; regras da hierarquia. |
+| [`OrganizationInvitationService`](Classe-OrganizationInvitationService) | API (service) | [service/OrganizationInvitationService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/OrganizationInvitationService.java#L20) | Envio, consulta e resposta de convites de organização, com validade de 24 horas. |
+| [`OrganizationService`](Classe-OrganizationService) | API (service) | [service/OrganizationService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/OrganizationService.java#L40) | Regras de criação, listagem, edição, exclusão e reenvio de organizações: normalização, unicidade, permissão do dono ou vice, reavaliação única, exclusão em cascata e auditoria. |
+| [`ProfilePhotoService`](Classe-ProfilePhotoService) | API (service) | [service/ProfilePhotoService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/ProfilePhotoService.java#L29) | Consulta, valida, regrava (JPEG quadrado de até 512 pixels) e remove a foto da conta autenticada; getOf lê a foto de outra conta. |
+| [`SystemMonitoringService`](Classe-SystemMonitoringService) | API (service) | [service/SystemMonitoringService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/SystemMonitoringService.java#L30) | Coleta versão, tempo em execução, recursos da JVM, estado geral e os detalhes do banco (com o número de linhas das 19 tabelas da lista TABLES) e da API. |
+| [`UserService`](Classe-UserService) | API (service) | [service/UserService.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/service/UserService.java#L26) | Regras de troca de senha, recuperação, perfil e tema e troca de e-mail; geração, hash e validade dos códigos. |
+| [`AccessRequestRepository`](Classe-AccessRequestRepository) | API (repository) | [repository/AccessRequestRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/AccessRequestRepository.java#L16) | Acesso à tabela access_requests: lista e apaga as solicitações da organização excluída. |
+| [`AuditLogRepository`](Classe-AuditLogRepository) | API (repository) | [repository/AuditLogRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/AuditLogRepository.java#L13) | Acesso à tabela audit_logs (save, count, findTop100ByOrderByCreatedAtDesc, deleteAllExceptAdminLogs). |
+| [`CommitteeMemberRepository`](Classe-CommitteeMemberRepository) | API (repository) | [repository/CommitteeMemberRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/CommitteeMemberRepository.java#L12) | Acesso à tabela committee_members: vínculo por usuário e comissão, listagens por status e contagens. |
+| [`CommitteeRepository`](Classe-CommitteeRepository) | API (repository) | [repository/CommitteeRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/CommitteeRepository.java#L13) | Acesso à tabela committees, incluindo existsByNormalizedName (duplicidade sem diferenciar caixa e espaços extras). |
+| [`MeetingFileRepository`](Classe-MeetingFileRepository) | API (repository) | [repository/MeetingFileRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MeetingFileRepository.java#L12) | Acesso à tabela meeting_files e exclusão dos arquivos sem uso |
+| [`MeetingMinutesRepository`](Classe-MeetingMinutesRepository) | API (repository) | [repository/MeetingMinutesRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MeetingMinutesRepository.java#L15) | Acesso à tabela meeting_minutes, inclusive o bloqueio de escrita da ata (findForUpdate) e a leitura das atas de várias reuniões |
+| [`MeetingParticipantRepository`](Classe-MeetingParticipantRepository) | API (repository) | [repository/MeetingParticipantRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MeetingParticipantRepository.java#L17) | Acesso à tabela meeting_participants, inclusive o bloqueio de escrita do participante e a contagem de convites sem resposta |
+| [`MeetingPollRepository`](Classe-MeetingPollRepository) | API (repository) | [repository/MeetingPollRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MeetingPollRepository.java#L14) | Acesso à tabela meeting_polls, inclusive o bloqueio de escrita da votação que serializa os votos, as trocas e o encerramento |
+| [`MeetingRepository`](Classe-MeetingRepository) | API (repository) | [repository/MeetingRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MeetingRepository.java#L10) | Acesso à tabela meetings |
+| [`MeetingSeriesRepository`](Classe-MeetingSeriesRepository) | API (repository) | [repository/MeetingSeriesRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MeetingSeriesRepository.java#L9) | Acesso à tabela meeting_series |
+| [`MinutesResponseRepository`](Classe-MinutesResponseRepository) | API (repository) | [repository/MinutesResponseRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MinutesResponseRepository.java#L13) | Acesso à tabela minutes_responses: respostas da rodada, respostas do usuário, conferência de resposta repetida e exclusão das respostas no reenvio |
+| [`MinutesVersionAnswerRepository`](Classe-MinutesVersionAnswerRepository) | API (repository) | [repository/MinutesVersionAnswerRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MinutesVersionAnswerRepository.java#L10) | Acesso à tabela minutes_version_answers: respostas dadas às versões reprovadas, em ordem de resposta |
+| [`MinutesVersionRepository`](Classe-MinutesVersionRepository) | API (repository) | [repository/MinutesVersionRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/MinutesVersionRepository.java#L9) | Acesso à tabela minutes_versions: versões reprovadas de uma ata, em ordem de número, e quantas já foram guardadas |
+| [`OrganizationInvitationRepository`](Classe-OrganizationInvitationRepository) | API (repository) | [repository/OrganizationInvitationRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/OrganizationInvitationRepository.java#L14) | Acesso à tabela organization_invitations; apaga os convites da organização excluída. |
+| [`OrganizationMemberRepository`](Classe-OrganizationMemberRepository) | API (repository) | [repository/OrganizationMemberRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/OrganizationMemberRepository.java#L11) | Acesso à tabela organization_members, para conferir o papel e a participação do usuário na organização. |
+| [`OrganizationRepository`](Classe-OrganizationRepository) | API (repository) | [repository/OrganizationRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/OrganizationRepository.java#L18) | Acesso à tabela organizations: bloqueios de tabela e de linha, consultas de unicidade por nome, chave e CNPJ e listagem com o dono. |
+| [`PollVoteRepository`](Classe-PollVoteRepository) | API (repository) | [repository/PollVoteRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/PollVoteRepository.java#L11) | Acesso à tabela poll_votes: votos das votações da reunião e voto de uma pessoa numa votação, para conferir o voto anterior e trocá-lo |
+| [`UserProfilePhotoRepository`](Classe-UserProfilePhotoRepository) | API (repository) | [repository/UserProfilePhotoRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/UserProfilePhotoRepository.java#L9) | findByUserId, save e delete da tabela user_profile_photos. |
+| [`UserRepository`](Classe-UserRepository) | API (repository) | [repository/UserRepository.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/repository/UserRepository.java#L17) | Acesso à tabela users (findByEmail e findByEmailForUpdate, com bloqueio de linha; findInviteCandidates, que busca pessoas para o convite por parte do nome ou do e-mail). |
+| [`AccessRequest`](Classe-AccessRequest) | API (model) | [model/AccessRequest.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/AccessRequest.java#L15) | Entidade da tabela access_requests, com status PENDING, APPROVED ou REJECTED. |
+| [`AuditLog`](Classe-AuditLog) | API (model) | [model/AuditLog.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/AuditLog.java#L10) | Registro de auditoria (tabela audit_logs) com autor, ação, detalhes (até 1000 caracteres) e data. |
+| [`Committee`](Classe-Committee) | API (model) | [model/Committee.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/Committee.java#L19) | Comissão da organização (tabela committees): nome, descrição, organização e data de criação; nome único por organização (uq_committee_org_name). |
+| [`CommitteeMember`](Classe-CommitteeMember) | API (model) | [model/CommitteeMember.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/CommitteeMember.java#L19) | Vínculo entre usuário e comissão (tabela committee_members): status (PENDING_USER_ACCEPTANCE, PENDING_LEADER_APPROVAL, ACTIVE, DECLINED), papel, quem convidou e datas; um vínculo por usuário e comissão (uq_committee_member). |
+| [`Meeting`](Classe-Meeting) | API (model) | [model/Meeting.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/Meeting.java#L18) | Reunião agendada por um presidente, com dia inteiro, modalidade, motivo do cancelamento, série e anexo; a situação é calculada pelo relógio |
+| [`MeetingFile`](Classe-MeetingFile) | API (model) | [model/MeetingFile.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MeetingFile.java#L15) | Arquivo anexado à pauta |
+| [`MeetingMinutes`](Classe-MeetingMinutes) | API (model) | [model/MeetingMinutes.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MeetingMinutes.java#L15) | Ata de uma reunião (uma por reunião), com assuntos, decisões, observações, situação (MinutesStatus: DRAFT, IN_APPROVAL, APPROVED ou REJECTED), autor, datas de alteração, envio e encerramento e a regra do empate (tieApproves) |
+| [`MeetingParticipant`](Classe-MeetingParticipant) | API (model) | [model/MeetingParticipant.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MeetingParticipant.java#L14) | Convidado de uma reunião, com a resposta e os registros de entrada e saída |
+| [`MeetingPoll`](Classe-MeetingPoll) | API (model) | [model/MeetingPoll.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MeetingPoll.java#L17) | Votação aberta pelo presidente numa reunião, com pergunta, descrição, as opções (secreta, troca de voto e resultado parcial) e encerramento; fecha pelo presidente ou no fim da reunião, sem tarefa agendada (closingTime e isClosedAt) |
+| [`MeetingSeries`](Classe-MeetingSeries) | API (model) | [model/MeetingSeries.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MeetingSeries.java#L20) | Regra de repetição de uma reunião e os dados copiados para cada nova data |
+| [`MinutesResponse`](Classe-MinutesResponse) | API (model) | [model/MinutesResponse.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MinutesResponse.java#L13) | Resposta de uma pessoa presente à ata na rodada atual, o presidente incluído: aprovação, ou reprovação com motivo, e a data |
+| [`MinutesVersion`](Classe-MinutesVersion) | API (model) | [model/MinutesVersion.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MinutesVersion.java#L13) | Versão reprovada de uma ata, guardada no reenvio: número, texto, datas do envio, do encerramento e da substituição, regra do empate e totais |
+| [`MinutesVersionAnswer`](Classe-MinutesVersionAnswer) | API (model) | [model/MinutesVersionAnswer.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/MinutesVersionAnswer.java#L10) | Resposta dada a uma versão reprovada, copiada da rodada: pessoa, decisão, motivo e data |
+| [`Organization`](Classe-Organization) | API (model) | [model/Organization.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/Organization.java#L16) | Cadastro da organização: nome, chave, CNPJ, dono, situação de análise, justificativas e opção listed que controla a exibição na lista da aba Entrar. |
+| [`OrganizationInvitation`](Classe-OrganizationInvitation) | API (model) | [model/OrganizationInvitation.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/OrganizationInvitation.java#L6) | Entidade da tabela organization_invitations, com status PENDING, ACCEPTED ou REJECTED e prazo. |
+| [`OrganizationMember`](Classe-OrganizationMember) | API (model) | [model/OrganizationMember.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/OrganizationMember.java#L14) | Entidade da tabela organization_members: vínculo entre usuário e organização, com o papel ORG_OWNER, ORG_VICE_OWNER, ORG_SUBOWNER ou MEMBER. |
+| [`PollVote`](Classe-PollVote) | API (model) | [model/PollVote.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/PollVote.java#L13) | Voto (Sim, Não ou Abstenção) de uma pessoa presente, com a justificativa opcional da abstenção fora da votação secreta; um por pessoa e votação, atualizado na troca |
+| [`User`](Classe-User) | API (model) | [model/User.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/User.java#L16) | Entidade da tabela users (senha, e-mail, nome, bio, disponibilidade, tema, códigos temporários, tokens_valid_after e deleted_at, a data da exclusão da conta, lida por isDeleted); implementa UserDetails. |
+| [`UserProfilePhoto`](Classe-UserProfilePhoto) | API (model) | [model/UserProfilePhoto.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/model/UserProfilePhoto.java#L8) | Entidade da tabela user_profile_photos (user_id único, image_data e version). |
+| [`AccessRequestDTO`](Classe-AccessRequestDTO) | API (dto) | [dto/AccessRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AccessRequestDTO.java#L8) | Corpo opcional do pedido de acesso, com a chave da organização. |
+| [`AccessRequestResponseDTO`](Classe-AccessRequestResponseDTO) | API (dto) | [dto/AccessRequestResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AccessRequestResponseDTO.java#L14) | Dados da solicitação de acesso devolvidos ao solicitante e ao líder. |
+| [`AdminOrganizationDTO`](Classe-AdminOrganizationDTO) | API (dto) | [dto/AdminOrganizationDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AdminOrganizationDTO.java#L12) | Resposta ao administrador, com e-mail do dono e CNPJ mascarados, motivo, justificativa e data do reenvio e totais de integrantes e de comissões. |
+| [`AdminReportDTO`](Classe-AdminReportDTO) | API (dto) | [dto/AdminReportDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AdminReportDTO.java#L10) | Resposta dos relatórios, com o tipo aninhado AuditActivityDTO. |
+| [`AndroidReleaseDTO`](Classe-AndroidReleaseDTO) | API (dto) | [dto/AndroidReleaseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AndroidReleaseDTO.java#L3) | Resposta da versão do APK anunciada: applicationId, version, versionCode e downloadUrl. |
+| [`AttendanceListDTO`](Classe-AttendanceListDTO) | API (dto) | [dto/AttendanceListDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AttendanceListDTO.java#L14) | Lista de presença, com a situação e o tempo de cada convidado |
+| [`AttendanceReportDTO`](Classe-AttendanceReportDTO) | API (dto) | [dto/AttendanceReportDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AttendanceReportDTO.java#L12) | Resposta do relatório: filtros recebidos, totais calculados (reuniões, minutos só das reuniões com saída, comissões e aviso de saída não registrada), reuniões, opções de organização e de comissão e organizações de que o usuário participa |
+| [`AuthResponseDTO`](Classe-AuthResponseDTO) | API (dto) | [dto/AuthResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/AuthResponseDTO.java#L6) | Dados da sessão devolvidos no login: token, perfil, nome, e-mail, userId e emailVerified. |
+| [`ChangePasswordDTO`](Classe-ChangePasswordDTO) | API (dto) | [dto/ChangePasswordDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ChangePasswordDTO.java#L9) | Entrada do RF14: currentPassword e newPassword. |
+| [`CodeDeliveryResultDTO`](Classe-CodeDeliveryResultDTO) | API (dto) | [dto/CodeDeliveryResultDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/CodeDeliveryResultDTO.java#L8) | Resultado interno de um pedido de código (mensagem, destino e usuário), sem o código. |
+| [`CommitteeMemberResponseDTO`](Classe-CommitteeMemberResponseDTO) | API (dto) | [dto/CommitteeMemberResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/CommitteeMemberResponseDTO.java#L12) | Saída de um vínculo, convite ou solicitação (usuário, comissão, status, papel, datas e quem convidou). |
+| [`CommitteeRequestDTO`](Classe-CommitteeRequestDTO) | API (dto) | [dto/CommitteeRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/CommitteeRequestDTO.java#L8) | Entrada de criação e edição de comissão (name e description), com normalização do nome e Bean Validation. |
+| [`CommitteeResponseDTO`](Classe-CommitteeResponseDTO) | API (dto) | [dto/CommitteeResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/CommitteeResponseDTO.java#L9) | Saída de comissão, com os contadores totalActiveMembers e totalPending. |
+| [`CompleteEmailChangeDTO`](Classe-CompleteEmailChangeDTO) | API (dto) | [dto/CompleteEmailChangeDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/CompleteEmailChangeDTO.java#L10) | Entrada da Etapa 3 do RF18: newEmailCode. |
+| [`ConfirmEmailChangeDTO`](Classe-ConfirmEmailChangeDTO) | API (dto) | [dto/ConfirmEmailChangeDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ConfirmEmailChangeDTO.java#L11) | Entrada da Etapa 2 do RF18: currentCode e newEmail. |
+| [`CriticalActionRequestDTO`](Classe-CriticalActionRequestDTO) | API (dto) | [dto/CriticalActionRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/CriticalActionRequestDTO.java#L8) | Corpo do reinício e do reset: confirmation, reason e subsystem. |
+| [`DeleteAccountDTO`](Classe-DeleteAccountDTO) | API (dto) | [dto/DeleteAccountDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/DeleteAccountDTO.java#L4) | Entrada do RF50: confirmation, a palavra digitada para confirmar a exclusão. |
+| [`ForgotPasswordDTO`](Classe-ForgotPasswordDTO) | API (dto) | [dto/ForgotPasswordDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ForgotPasswordDTO.java#L6) | Entrada da Solicitação do RF15: email. |
+| [`GoogleSignInDTO`](Classe-GoogleSignInDTO) | API (dto) | [dto/GoogleSignInDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/GoogleSignInDTO.java#L7) | Recebe o token de identidade obtido pelo aplicativo no login com Google. |
+| [`InviteCandidateDTO`](Classe-InviteCandidateDTO) | API (dto) | [dto/InviteCandidateDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/InviteCandidateDTO.java#L3) | Pessoa que pode ser convidada: encontrada na busca do convite de organização ou listada em "Convidar integrantes" da comissão (RF11); identificador, nome e e-mail. |
+| [`ListedOrganizationDTO`](Classe-ListedOrganizationDTO) | API (dto) | [dto/ListedOrganizationDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ListedOrganizationDTO.java#L4) | Organização disponível na aba Entrar: identificador, nome, chave de acesso, nome do responsável e quantidade de integrantes. |
+| [`LoginRequestDTO`](Classe-LoginRequestDTO) | API (dto) | [dto/LoginRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/LoginRequestDTO.java#L10) | Entrada do login: e-mail e senha. |
+| [`MeetingAnswerDTO`](Classe-MeetingAnswerDTO) | API (dto) | [dto/MeetingAnswerDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MeetingAnswerDTO.java#L6) | Comentário opcional da resposta ao convite |
+| [`MeetingCancelDTO`](Classe-MeetingCancelDTO) | API (dto) | [dto/MeetingCancelDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MeetingCancelDTO.java#L6) | Motivo opcional do cancelamento |
+| [`MeetingRecurrenceDTO`](Classe-MeetingRecurrenceDTO) | API (dto) | [dto/MeetingRecurrenceDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MeetingRecurrenceDTO.java#L19) | Frequência escolhida no formulário e devolvida no detalhe |
+| [`MeetingRequestDTO`](Classe-MeetingRequestDTO) | API (dto) | [dto/MeetingRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MeetingRequestDTO.java#L23) | Dados de agendar e editar reunião, com as validações e o https:// acrescentado ao link |
+| [`MeetingResponseDTO`](Classe-MeetingResponseDTO) | API (dto) | [dto/MeetingResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MeetingResponseDTO.java#L18) | Reunião com contadores de convites, a frequência, o anexo (AttachmentDTO) e, no detalhe, a lista de participantes |
+| [`MinutesAnswerDTO`](Classe-MinutesAnswerDTO) | API (dto) | [dto/MinutesAnswerDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MinutesAnswerDTO.java#L7) | Resposta à ata: aprova ou reprova, com motivo de até 300 caracteres |
+| [`MinutesRequestDTO`](Classe-MinutesRequestDTO) | API (dto) | [dto/MinutesRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MinutesRequestDTO.java#L9) | Texto da ata (assuntos, decisões e observações), com os limites de tamanho, e a regra do empate escolhida pelo presidente (tieApproves) |
+| [`MinutesResponseDTO`](Classe-MinutesResponseDTO) | API (dto) | [dto/MinutesResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/MinutesResponseDTO.java#L23) | Ata como o aplicativo a exibe: situação, texto (o rascunho só para o presidente), presentes e ausentes, contagem (o presidente incluído), regra do empate, resposta do usuário, versões reprovadas e, para o presidente, a resposta de cada pessoa, também nas versões |
+| [`OrganizationInvitationRequestDTO`](Classe-OrganizationInvitationRequestDTO) | API (dto) | [dto/OrganizationInvitationRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationInvitationRequestDTO.java#L7) | Entrada do convite: e-mail do convidado. |
+| [`OrganizationInvitationResponseDTO`](Classe-OrganizationInvitationResponseDTO) | API (dto) | [dto/OrganizationInvitationResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationInvitationResponseDTO.java#L7) | Dados do convite devolvidos ao líder e ao destinatário. |
+| [`OrganizationLeadershipResponseDTO`](Classe-OrganizationLeadershipResponseDTO) | API (dto) | [dto/OrganizationLeadershipResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationLeadershipResponseDTO.java#L3) | Resposta da transferência de liderança (organização, dono anterior, novo dono e os dois papéis). |
+| [`OrganizationPreviewDTO`](Classe-OrganizationPreviewDTO) | API (dto) | [dto/OrganizationPreviewDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationPreviewDTO.java#L3) | Prévia da organização pela chave: nome, chave e nome do responsável. |
+| [`OrganizationRejectionDTO`](Classe-OrganizationRejectionDTO) | API (dto) | [dto/OrganizationRejectionDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationRejectionDTO.java#L6) | Corpo da recusa (reason, de 3 a 500 caracteres). |
+| [`OrganizationRequestDTO`](Classe-OrganizationRequestDTO) | API (dto) | [dto/OrganizationRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationRequestDTO.java#L14) | Corpo de criação e de edição (name, accessKey, cnpj), com as validações e a normalização dos valores. |
+| [`OrganizationResponseDTO`](Classe-OrganizationResponseDTO) | API (dto) | [dto/OrganizationResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationResponseDTO.java#L12) | Resposta ao usuário (id, name, accessKey, ownerId, ownerName, createdAt, myRole, approved, status, moderationReason, resubmitted), sem o CNPJ; o motivo só vai ao dono e aos administradores. |
+| [`OrganizationResubmitDTO`](Classe-OrganizationResubmitDTO) | API (dto) | [dto/OrganizationResubmitDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/OrganizationResubmitDTO.java#L6) | Corpo do reenvio para avaliação (justification, de 3 a 500 caracteres). |
+| [`PollRequestDTO`](Classe-PollRequestDTO) | API (dto) | [dto/PollRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/PollRequestDTO.java#L7) | Pergunta (até 150 caracteres), descrição opcional (até 500) e opções de uma nova votação (secreta, troca de voto e resultado parcial), com as validações |
+| [`PollResponseDTO`](Classe-PollResponseDTO) | API (dto) | [dto/PollResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/PollResponseDTO.java#L23) | Votação como o aplicativo a exibe: situação, opções, contagem e votos conforme o perfil e as opções, quem não votou e o resultado calculado (PollResult); declara os tipos internos Vote e Person |
+| [`PollVoteDTO`](Classe-PollVoteDTO) | API (dto) | [dto/PollVoteDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/PollVoteDTO.java#L8) | Escolha do voto e justificativa opcional (até 280 caracteres), com as validações |
+| [`ProfilePhotoResponseDTO`](Classe-ProfilePhotoResponseDTO) | API (dto) | [dto/ProfilePhotoResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ProfilePhotoResponseDTO.java#L3) | Saída da foto: userId, imageBase64 e version. |
+| [`RegisterRequestDTO`](Classe-RegisterRequestDTO) | API (dto) | [dto/RegisterRequestDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/RegisterRequestDTO.java#L12) | Entrada do cadastro: nome, e-mail e senha, com as regras de validação. |
+| [`ResendVerificationDTO`](Classe-ResendVerificationDTO) | API (dto) | [dto/ResendVerificationDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ResendVerificationDTO.java#L6) | Entrada do reenvio do código: e-mail. |
+| [`ResetPasswordDTO`](Classe-ResetPasswordDTO) | API (dto) | [dto/ResetPasswordDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ResetPasswordDTO.java#L7) | Entrada da Redefinição do RF15: email, token e newPassword. |
+| [`RespondOrganizationInvitationDTO`](Classe-RespondOrganizationInvitationDTO) | API (dto) | [dto/RespondOrganizationInvitationDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/RespondOrganizationInvitationDTO.java#L5) | Entrada da resposta ao convite: aceitar ou recusar. |
+| [`SystemDetailsDTO`](Classe-SystemDetailsDTO) | API (dto) | [dto/SystemDetailsDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/SystemDetailsDTO.java#L8) | Resposta dos detalhes de banco, API e recursos. |
+| [`SystemStatusDTO`](Classe-SystemStatusDTO) | API (dto) | [dto/SystemStatusDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/SystemStatusDTO.java#L8) | Resposta do status, com os tipos aninhados SubsystemInfo e MemoryInfo. |
+| [`UpdateOrganizationStatusDTO`](Classe-UpdateOrganizationStatusDTO) | API (dto) | [dto/UpdateOrganizationStatusDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/UpdateOrganizationStatusDTO.java#L8) | Corpo da alteração de estado (approved e justification). |
+| [`UpdateUserProfileDTO`](Classe-UpdateUserProfileDTO) | API (dto) | [dto/UpdateUserProfileDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/UpdateUserProfileDTO.java#L8) | Entrada dos RF16 e RF17: name, bio, availabilityStatus e preferredTheme (todos opcionais). |
+| [`UserCommitteeLinkDTO`](Classe-UserCommitteeLinkDTO) | API (dto) | [dto/UserCommitteeLinkDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/UserCommitteeLinkDTO.java#L10) | Saída da consulta do RF13: uma comissão da organização com a situação do integrante nela. |
+| [`UserProfileResponseDTO`](Classe-UserProfileResponseDTO) | API (dto) | [dto/UserProfileResponseDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/UserProfileResponseDTO.java#L8) | Saída do perfil: id, name, email, bio, availabilityStatus, preferredTheme e role. |
+| [`ValidationPatterns`](Classe-ValidationPatterns) | API (dto) | [dto/ValidationPatterns.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/ValidationPatterns.java#L6) | Padrão da chave de acesso e normalização de espaços de nome, chave e CNPJ, compartilhados pelo DTO, pelo serviço e pelo banco. |
+| [`VerifyEmailDTO`](Classe-VerifyEmailDTO) | API (dto) | [dto/VerifyEmailDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/VerifyEmailDTO.java#L7) | Entrada da confirmação: e-mail e código de 6 dígitos. |
+| [`VerifyRecoveryCodeDTO`](Classe-VerifyRecoveryCodeDTO) | API (dto) | [dto/VerifyRecoveryCodeDTO.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/dto/VerifyRecoveryCodeDTO.java#L11) | Entrada da Validação do RF15: email e token. |
+| [`AuthenticationAttempts`](Classe-AuthenticationAttempts) | API (segurança) | [security/AuthenticationAttempts.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/security/AuthenticationAttempts.java#L16) | Limita as tentativas de login e de confirmação por e-mail (10 falhas em 15 minutos) e lança TooManyAttemptsException. |
+| [`JwtAuthFilter`](Classe-JwtAuthFilter) | API (segurança) | [security/JwtAuthFilter.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/security/JwtAuthFilter.java#L25) | Filtro que valida o JWT e carrega a conta (assinatura, validade, e-mail verificado e corte tokens_valid_after) em cada requisição protegida. |
+| [`JwtUtil`](Classe-JwtUtil) | API (segurança) | [security/JwtUtil.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/security/JwtUtil.java#L22) | Gera e valida o JWT; extractIssuedAt e generateToken são usados na troca de e-mail. |
+| [`LgpdMaskUtil`](Classe-LgpdMaskUtil) | API (segurança) | [security/LgpdMaskUtil.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/security/LgpdMaskUtil.java#L7) | Mascara e-mails (maskEmail) e remove senhas, segredos e tokens de textos (sanitizeDetails) nos relatórios. |
+| [`UserDetailsServiceImpl`](Classe-UserDetailsServiceImpl) | API (segurança) | [security/UserDetailsServiceImpl.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/security/UserDetailsServiceImpl.java#L15) | Carrega a conta pelo e-mail para a autenticação e para o filtro de token. |
+| [`GlobalExceptionHandler`](Classe-GlobalExceptionHandler) | API (exceção) | [exception/GlobalExceptionHandler.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/exception/GlobalExceptionHandler.java#L32) | Converte exceções em respostas HTTP: 400 (Bean Validation e parâmetro inválido), 403 (SecurityException) e 409 (IllegalArgumentException e IllegalStateException). |
+| [`InvalidModerationReasonException`](Classe-InvalidModerationReasonException) | API (exceção) | [exception/InvalidModerationReasonException.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/exception/InvalidModerationReasonException.java#L3) | Exceção lançada quando o motivo de recusa ou de bloqueio é inválido; o AdminController a converte em HTTP 400. |
+| [`InvalidProfilePhotoException`](Classe-InvalidProfilePhotoException) | API (exceção) | [exception/InvalidProfilePhotoException.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/exception/InvalidProfilePhotoException.java#L3) | Lançada quando a imagem enviada não atende às regras de formato, tamanho e dimensões. |
+| [`TooManyAttemptsException`](Classe-TooManyAttemptsException) | API (exceção) | [exception/TooManyAttemptsException.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/exception/TooManyAttemptsException.java#L3) | Lançada ao atingir o limite; carrega o tempo de espera usado no 429. |
+| [`DatabaseCreator`](Classe-DatabaseCreator) | API (configuração) | [config/DatabaseCreator.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/config/DatabaseCreator.java#L16) | Cria o banco de dados configurado quando ele não existe, antes de o pool de conexões ser aberto. |
+| [`EmailAsyncConfig`](Classe-EmailAsyncConfig) | API (configuração) | [config/EmailAsyncConfig.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/config/EmailAsyncConfig.java#L12) | Define o executor emailExecutor (uma thread e fila de 20 envios). |
+| [`SchedulingConfig`](Classe-SchedulingConfig) | API (configuração) | [config/SchedulingConfig.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/config/SchedulingConfig.java#L7) | Liga a tarefa que cria, a cada hora, as datas seguintes das reuniões que se repetem |
+| [`SecurityConfig`](Classe-SecurityConfig) | API (configuração) | [config/SecurityConfig.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/config/SecurityConfig.java#L39) | Define as rotas públicas, a exigência de ADMIN ou SYSADMIN em /api/admin/**, a restrição do Actuator a SYSADMIN e o PasswordEncoder BCrypt de custo 12. |
+| [`BackendApplication`](Classe-BackendApplication) | API (entrada) | [BackendApplication.java](https://github.com/Vitor-Guerra495/SpotMeet/blob/main/backend/src/main/java/com/spotmeet/backend/BackendApplication.java#L13) | Ponto de entrada do servidor (main) e ApplicationRunner sysAdminBootstrap, que cria a conta do administrador do sistema. |
+| [`AuthenticationManager`](Classe-AuthenticationManager) | Biblioteca | `biblioteca Spring Security (bean configurado em config/SecurityConfig.java)` | Gerenciador do Spring Security que executa o login (provedor configurado em SecurityConfig). |
+| [`BCryptPasswordEncoder`](Classe-BCryptPasswordEncoder) | Biblioteca | `biblioteca Spring Security (bean configurado em config/SecurityConfig.java)` | Codificador de senhas e códigos, com custo 12, definido como bean em SecurityConfig. |
+| [`Connection`](Classe-Connection) | Biblioteca | `biblioteca (JDBC)` | Conexão obtida do DataSource, usada para isValid e para as consultas fixas de detalhes do banco. |
+| [`DataSource`](Classe-DataSource) | Biblioteca | `biblioteca (HikariCP via Spring Boot), configurada por spring.datasource.*` | Pool de conexões com o PostgreSQL; usado para validar a conexão, renovar o pool e consultar o banco. |
+| [`GoogleSignin`](Classe-GoogleSignin-Biblioteca) | Biblioteca | `biblioteca @react-native-google-signin/google-signin` | Módulo nativo que configura o cliente Google, confere Play Services e obtém a identidade escolhida no Android. |
+| [`InfoEndpoint`](Classe-InfoEndpoint) | Biblioteca | `biblioteca (Spring Boot Actuator), configurada em application.properties` | Endpoint público GET /actuator/info, que informa app.name igual a "SpotMeet" e é usado pela busca do servidor. |
+| [`MeterRegistry`](Classe-MeterRegistry) | Biblioteca | `biblioteca (Micrometer, via Spring Boot Actuator)` | Fonte das métricas http.server.requests e das threads do Tomcat. |
+| [`PasswordEncoder`](Classe-PasswordEncoder) | Biblioteca | `biblioteca Spring Security (bean configurado em config/SecurityConfig.java)` | BCryptPasswordEncoder com custo 12: encode e matches de senhas e dos códigos de seis dígitos. |
+| [`System`](Classe-System) | Biblioteca | `biblioteca (JDK)` | Fornece System.gc(), usado no reinício de Recursos. |
+| [`TomcatWebServer`](Classe-TomcatWebServer) | Biblioteca | `biblioteca (Spring Boot)` | Servidor web embutido, do qual o reinício da Rede obtém os conectores HTTP. |
+
+As fichas complementam o índice. No servidor, os tipos, os atributos e as assinaturas vêm das declarações Java. No aplicativo, telas e módulos são unidades TypeScript funcionais, não classes persistentes: os estados locais, as propriedades de entrada, os tipos e as funções são identificados separadamente.
+
+Os nomes e tipos foram lidos por análise estática, sem executar a aplicação. ReturnType<typeof função> identifica um retorno inferido pelo TypeScript quando sua expansão é extensa; não é uma interface nova do projeto. Métodos privados e funções locais aparecem para explicar as chamadas das sequências. Métodos padrão herdados de Object e propriedades herdadas de componentes de bibliotecas não são repetidos.
 
 Voltar para [Documentação](Documentação).
